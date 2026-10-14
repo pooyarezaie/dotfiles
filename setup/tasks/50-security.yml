@@ -56,6 +56,17 @@
   ansible.builtin.command: ufw allow in on wt0 comment NetBird
   when: ufw_status is failed or "'wt0' not in ufw_status.stdout"
 
+- name: Allow loopback explicitly (CIS)
+  ansible.builtin.command: ufw allow in on lo
+  when: ufw_status is failed or "'on lo' not in ufw_status.stdout"
+
+- name: Block spoofed loopback source addresses (CIS)
+  ansible.builtin.command: ufw deny in to {{ item }}
+  loop:
+    - 127.0.0.0/8
+    - ::1
+  when: ufw_status is failed or item not in ufw_status.stdout
+
 - name: Enable the firewall
   ansible.builtin.command: ufw --force enable
   when: "ufw_status is failed or 'Status: active' not in ufw_status.stdout"

@@ -55,6 +55,10 @@
       ansible.builtin.import_tasks: tasks/70-shell.yml
       tags: [shell]
 
+    - name: CIS hardening (opt-in)
+      ansible.builtin.import_tasks: tasks/80-hardening.yml
+      tags: [hardening]
+
   post_tasks:
     - name: Summary
       ansible.builtin.import_tasks: tasks/90-summary.yml

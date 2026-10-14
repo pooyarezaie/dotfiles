@@ -1,0 +1,313 @@
+---
+# CIS level-2-workstation fixes chosen from the 2026-10 usg audit. Only the
+# items that are safe to automate; deliberately-waived rules and the risky
+# PAM faillock surgery (the common-auth stack has jump-offset module lines)
+# live in TODO.md instead. PAM edits here are minimal and pattern-anchored.
+
+# ansible.posix.sysctl is not shipped with Ubuntu's ansible-core, so this is
+# a plain sysctl.d file plus an apply-on-change.
+- name: Network and kernel sysctls (no forwarding or RA changes — docker and NetBird need them)
+  ansible.builtin.copy:
+    dest: /etc/sysctl.d/90-hardening.conf
+    mode: "0644"
+    content: |
+      net.ipv4.conf.all.accept_source_route = 0
+      net.ipv4.conf.default.accept_source_route = 0
+      net.ipv6.conf.all.accept_source_route = 0
+      net.ipv6.conf.default.accept_source_route = 0
+      net.ipv4.conf.all.secure_redirects = 0
+      net.ipv4.conf.default.secure_redirects = 0
+      net.ipv4.conf.all.log_martians = 1
+      net.ipv4.conf.default.log_martians = 1
+      net.ipv4.conf.all.rp_filter = 1
+      net.ipv4.conf.default.rp_filter = 1
+      net.ipv4.tcp_syncookies = 1
+      net.ipv4.conf.all.send_redirects = 0
+      net.ipv4.conf.default.send_redirects = 0
+      kernel.randomize_va_space = 2
+      fs.suid_dumpable = 0
+  register: hardening_sysctls
+
+- name: Apply the hardening sysctls
+  ansible.builtin.command: sysctl --system
+  when: hardening_sysctls is changed
+
+- name: Blacklist unused protocol and filesystem modules (overlayfs excluded — docker needs it)
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/cis-blacklist.conf
+    mode: "0644"
+    content: |
+      install dccp /bin/false
+      install rds /bin/false
+      install sctp /bin/false
+      install tipc /bin/false
+      install cramfs /bin/false
+      install freevxfs /bin/false
+      install hfs /bin/false
+      install hfsplus /bin/false
+      install jffs2 /bin/false
+      install udf /bin/false
+
+- name: Password quality policy
+  ansible.builtin.copy:
+    dest: /etc/security/pwquality.conf.d/99-hardening.conf
+    mode: "0644"
+    content: |
+      minlen = 14
+      minclass = 4
+      dcredit = -1
+      ucredit = -1
+      lcredit = -1
+      ocredit = -1
+      difok = 4
+      maxrepeat = 3
+      maxsequence = 3
+      dictcheck = 1
+      enforcing = 1
+      enforce_for_root = 1
+
+- name: Remember old passwords (pam_pwhistory, after the pwquality line)
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-password
+    regexp: '^password\s+required\s+pam_pwhistory.so'
+    line: password required pam_pwhistory.so use_authtok remember=24 enforce_for_root
+    insertafter: '^password\s+requisite\s+pam_pwquality.so'
+
+- name: Refuse empty passwords (drop nullok from pam_unix in common-auth)
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-auth
+    regexp: '^(\s*auth\s+\[success=\d+ default=ignore\]\s+pam_unix.so)\s+nullok\s*$'
+    line: '\1'
+    backrefs: true
+
+- name: Password aging defaults in login.defs
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: '^{{ item.key }}\s+.*'
+    line: "{{ item.key }}\t{{ item.value }}"
+  loop:
+    - { key: PASS_MAX_DAYS, value: "365" }
+    - { key: PASS_MIN_DAYS, value: "7" }
+    - { key: UMASK, value: "027" }
+
+- name: Apply aging to the existing account and lock inactive accounts
+  ansible.builtin.command: chage -M 365 -m 7 {{ user }}
+  changed_when: false
+
+- name: Lock accounts 30 days after password expiry
+  ansible.builtin.command: usermod --inactive 30 {{ user }}
+  changed_when: false
+
+- name: Default INACTIVE for future accounts
+  ansible.builtin.lineinfile:
+    path: /etc/default/useradd
+    regexp: '^INACTIVE='
+    line: INACTIVE=30
+
+- name: Stricter default umask (login.defs above; these override distro conditional blocks)
+  ansible.builtin.lineinfile:
+    path: "{{ item }}"
+    line: umask 027
+    insertafter: EOF
+  loop:
+    - /etc/profile
+    - /etc/bash.bashrc
+
+- name: Disable core dumps
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/99-coredump.conf
+    mode: "0644"
+    content: |
+      * hard core 0
+
+- name: Mount /dev/shm with nodev,nosuid,noexec
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '^tmpfs\s+/dev/shm\s+'
+    line: tmpfs /dev/shm tmpfs defaults,nodev,nosuid,noexec 0 0
+  register: devshm_entry
+
+- name: Remount /dev/shm with the new options
+  ansible.builtin.command: mount -o remount /dev/shm
+  when: devshm_entry is changed
+
+- name: Tighten cron directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    mode: "0700"
+  loop:
+    - /etc/cron.d
+    - /etc/cron.daily
+    - /etc/cron.hourly
+    - /etc/cron.monthly
+    - /etc/cron.weekly
+
+- name: Restrict cron and at to explicitly allowed users
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: touch
+    owner: root
+    group: root
+    mode: "0600"
+    modification_time: preserve
+    access_time: preserve
+  loop:
+    - /etc/cron.allow
+    - /etc/at.allow
+
+- name: Route journald to rsyslog
+  ansible.builtin.lineinfile:
+    path: /etc/systemd/journald.conf
+    regexp: '^#?\s*ForwardToSyslog='
+    line: ForwardToSyslog=yes
+  register: journald_conf
+
+- name: Restart journald
+  ansible.builtin.systemd:
+    name: systemd-journald
+    state: restarted
+  when: journald_conf is changed
+
+- name: NTP servers for timesyncd
+  ansible.builtin.copy:
+    dest: /etc/systemd/timesyncd.conf
+    mode: "0644"
+    content: |
+      [Time]
+      NTP=ntp.ubuntu.com
+  register: timesyncd_conf
+
+- name: Restart timesyncd
+  ansible.builtin.systemd:
+    name: systemd-timesyncd
+    state: restarted
+  when: timesyncd_conf is changed
+
+- name: Disable apport crash reporter
+  ansible.builtin.systemd:
+    name: apport
+    enabled: false
+    state: stopped
+
+- name: AppArmor utilities
+  ansible.builtin.apt:
+    name: apparmor-utils
+
+- name: AppArmor and audit kernel arguments
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub
+    regexp: '^GRUB_CMDLINE_LINUX='
+    line: GRUB_CMDLINE_LINUX="apparmor=1 security=apparmor audit=1 audit_backlog_limit=8192"
+  register: grub_cmdline
+
+- name: Update grub
+  ansible.builtin.command: update-grub
+  when: grub_cmdline is changed
+
+- name: Audit daemon
+  ansible.builtin.apt:
+    name:
+      - auditd
+      - audispd-plugins
+
+- name: Enable auditd
+  ansible.builtin.systemd:
+    name: auditd
+    enabled: true
+    state: started
+
+- name: Remove unused network client packages
+  ansible.builtin.apt:
+    name:
+      - ftp
+      - tnftp
+      - ldap-utils
+    state: absent
+
+- name: Keep rsync installed but disable its services
+  ansible.builtin.shell: systemctl disable --now rsync.service rsync.socket 2>/dev/null || true
+  changed_when: false
+
+- name: Log sudo usage to a dedicated file
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-sudo-logfile
+    mode: "0440"
+    content: |
+      Defaults logfile="/var/log/sudo.log"
+  register: sudoers_logfile
+
+- name: Validate sudoers
+  ansible.builtin.command: visudo -cf /etc/sudoers.d/90-sudo-logfile
+  when: sudoers_logfile is changed
+
+- name: GNOME hardening (screensaver lock, no automount, no user list, login banner)
+  ansible.builtin.copy:
+    dest: /etc/dconf/db/local.d/00-hardening
+    mode: "0644"
+    content: |
+      [org/gnome/desktop/session]
+      idle-delay=uint32 900
+
+      [org/gnome/desktop/screensaver]
+      lock-enabled=true
+      lock-delay=uint32 0
+
+      [org/gnome/desktop/media-handling]
+      automount=false
+      automount-open=false
+      autorun-never=true
+
+      [org/gnome/login-screen]
+      disable-user-list=true
+      banner-enable=true
+      banner-text='Authorized uses only. All activity may be monitored and reported.'
+  register: dconf_hardening
+
+- name: Lock the GNOME settings against per-user overrides
+  ansible.builtin.copy:
+    dest: /etc/dconf/db/local.d/locks/00-hardening
+    mode: "0644"
+    content: |
+      /org/gnome/desktop/session/idle-delay
+      /org/gnome/desktop/screensaver/lock-enabled
+      /org/gnome/desktop/screensaver/lock-delay
+      /org/gnome/desktop/media-handling/automount
+      /org/gnome/desktop/media-handling/automount-open
+      /org/gnome/desktop/media-handling/autorun-never
+      /org/gnome/login-screen/disable-user-list
+      /org/gnome/login-screen/banner-enable
+      /org/gnome/login-screen/banner-text
+
+- name: Update dconf
+  ansible.builtin.command: dconf update
+  when: dconf_hardening is changed
+
+- name: Disable XDMCP in GDM
+  ansible.builtin.lineinfile:
+    path: /etc/gdm3/custom.conf
+    insertafter: '^\[xdmcp\]'
+    regexp: '^#?\s*Enable='
+    line: Enable=false
+
+- name: Limit SSH logins to this user
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/50-allowusers.conf
+    mode: "0644"
+    content: |
+      AllowUsers {{ user }}
+  register: sshd_allowusers
+
+- name: Validate sshd config
+  ansible.builtin.command: sshd -t
+  when: sshd_allowusers is changed
+
+- name: wheel group for su control (kept empty — nobody but root uses su here)
+  ansible.builtin.group:
+    name: wheel
+    state: present
+
+- name: Require wheel membership for su
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/su
+    regexp: '^#\s*auth\s+required\s+pam_wheel.so'
+    line: auth required pam_wheel.so use_uid

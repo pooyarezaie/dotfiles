@@ -32,10 +32,73 @@ Results from 2026-10-15 in brackets where already run:
 - [x] `mokutil --sb-state; sysctl kernel.kptr_restrict
   kernel.unprivileged_bpf_disabled` — kernel values good (`1` / `2`), but
   **Secure Boot is disabled** — see below.
-- [ ] `sudo usg audit cis_level2_workstation` — reason: usg is installed; this
-  gives the full CIS report the spot-checks above only sample. (`cis_level1_
-  workstation` is the lighter profile; `usg fix` exists but changes system
-  state — read the audit report before fixing anything.)
+- [x] `sudo usg audit cis_level2_workstation` — done 2026-10-15; full report at
+  `/var/lib/usg/usg-report-20261015.0151.html`. Triage below.
+
+## CIS level-2 audit triage (2026-10-15)
+
+**Fixed by the playbook** — `./setup/bootstrap.sh --tags hardening` (new,
+opt-in tag): network sysctls, exotic module blacklist, pwquality policy,
+pwhistory, nullok removal, password aging + umask, core dumps, /dev/shm
+mount options, cron/at restrictions, journald→rsyslog, timesyncd NTP, apport
+off, apparmor-utils + kernel args, auditd, ftp/tnftp/ldap-utils removal,
+sudo logfile, GNOME screensaver/automount/user-list/banner, XDMCP off, sshd
+AllowUsers, wheel-for-su, ufw loopback rules.
+
+**Fix via `usg fix` on this machine** (risky to hand-roll — the common-auth
+stack has jump-offset module lines that faillock insertion must recalculate;
+a mistake means console-recovery lockout). Keep a second root shell open:
+
+```bash
+sudo usg fix xccdf_org.ssgproject.content_rule_accounts_passwords_pam_faillock_enabled
+sudo usg fix xccdf_org.ssgproject.content_rule_accounts_passwords_pam_faillock_deny
+sudo usg fix xccdf_org.ssgproject.content_rule_accounts_passwords_pam_faillock_unlock_time
+sudo usg fix xccdf_org.ssgproject.content_rule_accounts_passwords_pam_faillock_root_unlock_time
+sudo usg fix xccdf_org.ssgproject.content_rule_file_permissions_crontab
+```
+Then re-run the audit and verify login + sudo still work before closing the
+root shell.
+
+**Waived deliberately** (reasons):
+
+- Separate partitions for /home /tmp /var /var/log /var/tmp — everything is
+  on one LUKS-encrypted volume; partitioning adds no security for this
+  threat model and requires a reinstall.
+- AIDE (install/build/check) — high maintenance churn on a desktop that
+  updates daily; tier-1 is disk theft (LUKS), tier-2 malware runs as root
+  and can tamper AIDE's database anyway.
+- `net.ipv4.ip_forward` / IPv6 forwarding — Docker and NetBird require
+  forwarding; the firewall scopes who can reach us.
+- `accept_ra` (IPv6 router advertisements) — disabling breaks IPv6
+  autoconfiguration on normal networks.
+- overlayfs module blacklist — docker's overlay2 storage driver needs it.
+- usb-storage blacklist — would disable USB sticks/phones entirely; the
+  physical-attacker scenario is covered by LUKS + lockscreen.
+- telnet removal — deliberate install (network debugging client, item 27).
+- TMOUT idle session logout — kills long-running foreground work in
+  terminals; lockscreen + disk encryption cover the same exposure.
+- nftables rules + "remove ufw" — profile conflict: ufw is the chosen
+  firewall; those rules belong to the nftables/iptables variants.
+- rsync kept installed (services disabled) — used ad hoc for transfers.
+
+**Decide**:
+
+- Bluetooth service (CIS wants it off) — off unless you use BT peripherals.
+- CUPS (printing) — CIS wants it gone; keep if you ever print.
+- avahi (mDNS/.local discovery) — CIS wants it gone; GNOME printer/device
+  discovery breaks.
+- `sudo timestamp_timeout=0` (CIS re-auth rule) — every sudo prompts again;
+  currently waived in favor of usability.
+- UEFI/grub password — alternative: enable Secure Boot (see above), which
+  also covers boot-chain integrity; pick one.
+
+**Triage with data** (run, read, decide — likely docker/flatpak artifacts):
+
+```bash
+sudo find / -xdev -perm -0002 -type f 2>/dev/null | grep -v '^/var/lib/docker' | head
+sudo find / -xdev -nouser -o -xdev -nogroup 2>/dev/null | grep -v /var/lib/docker | head
+sudo find /var/log \! -user root \! -group root -type f | head   # ownership fails
+```
 
 ## Additional finding from the privileged checks
 
