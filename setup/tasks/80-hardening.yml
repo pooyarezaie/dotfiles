@@ -48,6 +48,17 @@
       install jffs2 /bin/false
       install udf /bin/false
 
+- name: Directories Ubuntu does not pre-create
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/security/pwquality.conf.d
+    - /etc/dconf/db/local.d
+    - /etc/dconf/db/local.d/locks
+    - /etc/ssh/sshd_config.d
+
 - name: Password quality policy
   ansible.builtin.copy:
     dest: /etc/security/pwquality.conf.d/99-hardening.conf
@@ -289,6 +300,11 @@
     regexp: '^#?\s*Enable='
     line: Enable=false
 
+- name: sshd present?
+  ansible.builtin.stat:
+    path: /usr/sbin/sshd
+  register: sshd_binary
+
 - name: Limit SSH logins to this user
   ansible.builtin.copy:
     dest: /etc/ssh/sshd_config.d/50-allowusers.conf
@@ -296,6 +312,7 @@
     content: |
       AllowUsers {{ user }}
   register: sshd_allowusers
+  when: sshd_binary.stat.exists
 
 - name: Validate sshd config
   ansible.builtin.command: sshd -t
