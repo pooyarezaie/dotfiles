@@ -123,6 +123,17 @@
     - keepassxc
   when: not snap_list.stdout is search('(^|\n)' ~ item ~ '\s')
 
+- name: Check KeePassXC snap connections
+  ansible.builtin.command: snap connections keepassxc
+  register: keepassxc_connections
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode or snap_list.stdout is search('(?m)^keepassxc\s')
+
+- name: Allow KeePassXC to use YubiKey challenge-response over USB
+  ansible.builtin.command: snap connect keepassxc:raw-usb
+  when: keepassxc_connections.stdout | default('') is not search('(?m)^raw-usb[ \t]+keepassxc:raw-usb[ \t]+\S*:raw-usb[ \t]')
+
 - name: Remove apt KeePassXC build superseded by the snap
   ansible.builtin.apt:
     name: keepassxc
