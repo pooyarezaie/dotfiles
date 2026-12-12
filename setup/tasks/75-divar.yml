@@ -1,48 +1,10 @@
 ---
 # Preserve existing installations. These checksums pin the amd64 releases for
-# fresh workstations. No VPN enrollment, credentials or Coder hosts live here.
+# fresh workstations. No credentials or Coder hosts live here.
 
 - name: Desktop integration and Coder SSH dependencies
   ansible.builtin.apt:
     name: [desktop-file-utils, xdg-utils, openssh-client, rsync]
-
-- name: Check for Defguard
-  ansible.builtin.command: dpkg-query -W -f=${db:Status-Status} defguard-client
-  register: defguard_package
-  failed_when: defguard_package.rc not in [0, 1]
-  changed_when: false
-  check_mode: false
-
-- name: Install Defguard desktop client
-  when: defguard_package.stdout != 'installed'
-  block:
-    - name: Download Defguard for Ubuntu 24.04 and newer
-      ansible.builtin.get_url:
-        url: https://github.com/DefGuard/client/releases/download/v2.2.3/defguard-client_2.2.3_amd64.deb
-        checksum: sha256:187a70403729b67e4d2b033326b83cea04883e8bc628dee1be621a66cb43870a
-        dest: "{{ tmp_dir }}/defguard-client.deb"
-        mode: "0644"
-
-    - name: Install Defguard package
-      ansible.builtin.apt:
-        deb: "{{ tmp_dir }}/defguard-client.deb"
-      environment:
-        SUDO_USER: "{{ user }}"
-      when: not ansible_check_mode
-
-- name: Allow the desktop user to talk to the Defguard daemon
-  ansible.builtin.user:
-    name: "{{ user }}"
-    groups: defguard
-    append: true
-  when: not ansible_check_mode or defguard_package.stdout == 'installed'
-
-- name: Enable Defguard service
-  ansible.builtin.systemd:
-    name: defguard-service
-    enabled: true
-    state: started
-  when: not ansible_check_mode or defguard_package.stdout == 'installed'
 
 - name: Installed snaps
   ansible.builtin.command: snap list
@@ -103,7 +65,6 @@
     desktop_apps: "{{ home }}/.local/share/applications"
     divar_handlers:
       - { scheme: coder-neovim, desktop: coder-neovim.desktop }
-      - { scheme: defguard, desktop: defguard-client-handler.desktop }
   block:
     - name: Create per-user launcher and client directories
       ansible.builtin.file:

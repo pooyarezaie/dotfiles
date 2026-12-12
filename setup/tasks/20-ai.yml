@@ -79,22 +79,6 @@
         update_cache: true
         cache_valid_time: 0
 
-# Release URL and SHA-512 from https://code.kimi.com/kimi-code/desktop/latest-linux.yml
-- name: Install Kimi Code Desktop
-  when: "'kimi-code-app' not in ansible_facts.packages"
-  block:
-    - name: Download Kimi Code Desktop
-      ansible.builtin.get_url:
-        url: https://code.kimi.com/kimi-code/desktop/binaries/1.7.0/KimiCode-1.7.0-linux-amd64.deb
-        checksum: sha512:eeebbdc69518c890f79287c62a7fd72ad7fb9e43332b6e0d4dac43db255ed9780330b92d0207b1881261c5c802dff032c7ca96d5d1edd0b4bff0a8096f2fcdad
-        dest: "{{ tmp_dir }}/kimi-code-1.7.0.deb"
-        mode: "0644"
-
-    - name: Install Kimi Code Desktop deb
-      ansible.builtin.apt:
-        deb: "{{ tmp_dir }}/kimi-code-1.7.0.deb"
-      when: not ansible_check_mode
-
 - name: Claude Code and Codex installers (vendored — no piping the internet to a shell)
   become: false
   ansible.builtin.copy:

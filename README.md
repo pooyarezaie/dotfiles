@@ -27,7 +27,7 @@ CIS hardening is optional. Review [the hardening tasks](setup/tasks/80-hardening
 
 ### Workstation applications
 
-The `ai` category includes Cursor, Kimi Code and Pi. The `security` category installs Yubico Authenticator alongside KeePassXC. The `desktop` category includes GIMP, Gaupol and Gedit.
+The `ai` category includes Cursor and Pi. The `security` category installs Yubico Authenticator alongside KeePassXC. The `desktop` category includes GIMP, Gaupol and Gedit.
 
 ### Workstation preferences
 
@@ -37,13 +37,13 @@ Existing Git values are preserved unless you provide `DOTFILES_GIT_NAME` or `DOT
 
 ### Divar
 
-Run this separately to install Defguard, the Coder CLI, the Coder Neovim launcher, Mattermost Desktop and the Mattermost CLI (`mmctl`). The default setup skips these tools.
+Run this separately to install the Coder CLI, the Coder Neovim launcher, Mattermost Desktop and the Mattermost CLI (`mmctl`). The default setup skips these tools.
 
 ```bash
 ./setup/bootstrap.sh --tags divar
 ```
 
-Log out and back in for group changes, then sign in to Defguard, Coder and Mattermost. Account credentials and connection profiles stay outside this repository.
+Sign in to Coder and Mattermost after installation. Account credentials and connection profiles stay outside this repository.
 
 For the Neovim dashboard shortcut, run `coder login <deployment-url>` and `coder config-ssh` so SSH can resolve `coder.<workspace>`. The launcher uses its own Neovim client under `~/.local/share/coder-neovim`.
 
