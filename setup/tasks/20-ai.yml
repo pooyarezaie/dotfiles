@@ -1,14 +1,15 @@
 ---
-# VS Code and ChatGPT desktop (official apt repos — no snaps), plus the
-# Claude Code and Codex CLIs (official standalone installers, per-user).
+# Desktop editors, AI apps and per-user CLI installations.
 
 - name: VS Code signing key
+  tags: [preferences]
   ansible.builtin.get_url:
     url: https://packages.microsoft.com/keys/microsoft.asc
     dest: "{{ keyring_dir }}/vscode.asc"
     mode: "0644"
 
 - name: VS Code apt repo
+  tags: [preferences]
   ansible.builtin.deb822_repository:
     name: vscode
     types: [deb]
@@ -17,10 +18,14 @@
     components: [main]
     architectures: [amd64]
     signed_by: "{{ keyring_dir }}/vscode.asc"
+  register: vscode_repo
 
 - name: VS Code
+  tags: [preferences]
   ansible.builtin.apt:
     name: code
+    update_cache: "{{ vscode_repo is changed }}"
+    cache_valid_time: "{{ 0 if vscode_repo is changed else 3600 }}"
 
 - name: ChatGPT signing key (vendored in the repo — OpenAI publishes no stable key URL)
   ansible.builtin.copy:
@@ -41,6 +46,38 @@
 - name: ChatGPT desktop
   ansible.builtin.apt:
     name: chatgpt
+
+- name: Check installed desktop packages
+  ansible.builtin.package_facts:
+    manager: apt
+
+# Cursor manages its own source after installation. Preserve local choices
+# such as disabling updates on machines where Cursor is already installed.
+- name: Install Cursor from Anysphere
+  when: "'cursor' not in ansible_facts.packages"
+  block:
+    - name: Cursor signing key
+      ansible.builtin.get_url:
+        url: https://downloads.cursor.com/keys/anysphere.asc
+        checksum: sha256:9d2adcc95efdf65e6e76f964968734551ab70181634781f9d5952b271895ec03
+        dest: "{{ keyring_dir }}/cursor.asc"
+        mode: "0644"
+
+    - name: Cursor apt repo
+      ansible.builtin.deb822_repository:
+        name: cursor
+        types: [deb]
+        uris: https://downloads.cursor.com/aptrepo
+        suites: [stable]
+        components: [main]
+        architectures: [amd64]
+        signed_by: "{{ keyring_dir }}/cursor.asc"
+
+    - name: Cursor
+      ansible.builtin.apt:
+        name: cursor
+        update_cache: true
+        cache_valid_time: 0
 
 - name: Claude Code and Codex installers (vendored — no piping the internet to a shell)
   become: false
@@ -63,3 +100,47 @@
   ansible.builtin.command: "{{ user_scratch }}/codex-install.sh"
   args:
     creates: "{{ home }}/.local/bin/codex"
+
+# Use the standalone Pi release so --tags ai works before Node is installed.
+- name: Check for an existing Pi launcher
+  become: false
+  ansible.builtin.stat:
+    path: "{{ home }}/.local/bin/pi"
+    follow: true
+    get_checksum: false
+  register: pi_launcher
+
+- name: Install Pi coding agent
+  become: false
+  when: not pi_launcher.stat.exists
+  block:
+    - name: Create Pi directories
+      ansible.builtin.file:
+        path: "{{ home }}/.local/{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - bin
+        - share/pi
+
+    - name: Download standalone Pi
+      ansible.builtin.include_tasks: github-archive.yml
+      vars:
+        github_repo: earendil-works/pi
+        asset_pattern: '^pi-linux-x64\.tar\.gz$'
+        archive_path: "{{ user_scratch }}/pi.tar.gz"
+
+    - name: Extract Pi and its bundled resources
+      ansible.builtin.unarchive:
+        src: "{{ user_scratch }}/pi.tar.gz"
+        dest: "{{ home }}/.local/share/pi"
+        extra_opts: [--strip-components=1]
+        remote_src: true
+      when: not ansible_check_mode
+
+    - name: Link Pi on the user path
+      ansible.builtin.file:
+        src: "{{ home }}/.local/share/pi/pi"
+        dest: "{{ home }}/.local/bin/pi"
+        state: link
+      when: not ansible_check_mode

@@ -1,10 +1,11 @@
 ---
-# Workstation setup for a fresh Ubuntu 24.04 install. Run via setup/bootstrap.sh
+# Workstation setup for a fresh Ubuntu 26.04 install. Run via setup/bootstrap.sh
 # or directly:
 #
 #   ansible-playbook setup/playbook.yml --ask-become-pass [--tags <category>]
 #
-# Categories: browsers ai containers devcli security desktop shell
+# Categories: browsers ai containers devcli security desktop preferences shell
+# Opt-in categories: --tags divar or --tags hardening
 # (00-common and 90-summary always run.) Idempotent: a second full run
 # reports changed=0.
 #
@@ -51,13 +52,21 @@
       ansible.builtin.import_tasks: tasks/60-desktop.yml
       tags: [desktop]
 
+    - name: Workstation preferences
+      ansible.builtin.import_tasks: tasks/65-preferences.yml
+      tags: [preferences]
+
     - name: Shell and language environment
       ansible.builtin.import_tasks: tasks/70-shell.yml
       tags: [shell]
 
+    - name: Divar workstation tools
+      ansible.builtin.import_tasks: tasks/75-divar.yml
+      tags: [never, divar]
+
     - name: CIS hardening (opt-in)
       ansible.builtin.import_tasks: tasks/80-hardening.yml
-      tags: [hardening]
+      tags: [never, hardening]
 
   post_tasks:
     - name: Summary

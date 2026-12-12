@@ -17,10 +17,9 @@ are already handled by the setup playbook; everything below is not.
    bridge networking, port binds on `127.0.0.1` (or the NetBird IP), and
    `restart=unless-stopped`, so a future firewall change can't re-expose the
    panel/proxy on an untrusted network.
-3. **File modes** (no sudo needed): `chmod 600 ~/.gitconfig ~/.ssh/config
-   ~/.aws/cli/cache/session.db`. Reason: plaintext configs/tokens readable
-   beyond the owner violate the tier-1 posture; the AWS CLI may recreate its
-   cache with its own umask, so re-check it occasionally.
+3. **AWS cache permissions**. If present, run `chmod 600 ~/.aws/cli/cache/session.db`.
+   The AWS CLI may recreate its cache with its own umask, so re-check it
+   occasionally. The playbook handles the SSH and Git config permissions.
 
 ## Privileged checks
 
@@ -42,7 +41,7 @@ opt-in tag): network sysctls, exotic module blacklist, pwquality policy,
 pwhistory, nullok removal, password aging + umask, core dumps, /dev/shm
 mount options, cron/at restrictions, journald→rsyslog, timesyncd NTP, apport
 off, apparmor-utils + kernel args, auditd, ftp/tnftp/ldap-utils removal,
-sudo logfile, GNOME screensaver/automount/user-list/banner, XDMCP off, sshd
+sudo logfile (when supported by the active sudo provider), GNOME screensaver/automount/user-list/banner, XDMCP off, sshd
 AllowUsers, wheel-for-su, ufw loopback rules.
 
 **Fix via `usg fix` on this machine** (risky to hand-roll — the common-auth

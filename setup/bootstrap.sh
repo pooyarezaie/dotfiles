@@ -18,4 +18,4 @@ sudo apt update
 sudo apt install -y ansible-core
 
 cd "$(dirname "$0")/.."
-exec ansible-playbook setup/playbook.yml --ask-become-pass "$@"
+exec ansible-playbook -i localhost, setup/playbook.yml --ask-become-pass "$@"

@@ -1,0 +1,36 @@
+---
+# GitHub's latest release can be Windows-only. For multi-platform feeds
+# search recent stable releases in publication order for a matching asset.
+- name: Read official releases for {{ github_repo }}
+  ansible.builtin.uri:
+    url: "https://api.github.com/repos/{{ github_repo }}/releases{{ release_path | default('/latest') }}"
+    headers:
+      Accept: application/vnd.github+json
+  register: release_response
+  check_mode: false
+
+- name: Select the newest compatible stable archive
+  ansible.builtin.set_fact:
+    selected_archive: >-
+      {{ ([release_response.json] | flatten)
+         | rejectattr('draft') | rejectattr('prerelease')
+         | sort(attribute='published_at', reverse=true)
+         | map(attribute='assets') | flatten
+         | selectattr('name', 'match', asset_pattern)
+         | first | default({}) }}
+
+- name: Require a published SHA-256 digest for {{ github_repo }}
+  ansible.builtin.assert:
+    that:
+      - selected_archive.name is defined
+      - (selected_archive.digest | default('', true)) is match('^sha256:[0-9a-f]{64}$')
+    fail_msg: "No compatible verified release of {{ github_repo }} matched {{ asset_pattern }}."
+
+- name: Download verified {{ selected_archive.name }}
+  ansible.builtin.get_url:
+    url: "{{ selected_archive.browser_download_url }}"
+    checksum: "{{ selected_archive.digest }}"
+    dest: "{{ archive_path }}"
+    mode: "0600"
+    timeout: 60
+  when: not ansible_check_mode
