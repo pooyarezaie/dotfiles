@@ -54,11 +54,11 @@
 # front of it — without this rule, peer traffic inside the tunnel gets denied.
 - name: Allow traffic inside the NetBird tunnel
   ansible.builtin.command: ufw allow in on wt0 comment NetBird
-  when: ufw_status is failed or "'wt0' not in ufw_status.stdout"
+  when: ufw_status is failed or 'wt0' not in ufw_status.stdout
 
 - name: Allow loopback explicitly (CIS)
   ansible.builtin.command: ufw allow in on lo
-  when: ufw_status is failed or "'on lo' not in ufw_status.stdout"
+  when: ufw_status is failed or 'on lo' not in ufw_status.stdout
 
 - name: Block spoofed loopback source addresses (CIS)
   ansible.builtin.command: ufw deny in to {{ item }}
@@ -98,7 +98,9 @@
 - name: YubiKey tools
   ansible.builtin.apt:
     name:
+      - libyubikey-udev
       - yubikey-manager
+      - pcscd
       - python3-ykman
       - oathtool
 
@@ -107,6 +109,57 @@
     name: pcscd
     enabled: true
     state: started
+
+- name: Yubico Authenticator and desktop launcher
+  become: false
+  vars:
+    yubico_bundle: yubico-authenticator-7.3.2-linux
+    yubico_dir: "{{ home }}/app/{{ yubico_bundle }}"
+  block:
+    - name: Create application and launcher directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+      loop:
+        - "{{ home }}/app"
+        - "{{ home }}/.local/share/applications"
+
+    - name: Check for the installed Yubico Authenticator release
+      ansible.builtin.stat:
+        path: "{{ yubico_dir }}/authenticator"
+        get_checksum: false
+      register: yubico_binary
+
+    - name: Download and install Yubico Authenticator
+      when: not yubico_binary.stat.exists
+      block:
+        - name: Download the verified Linux archive
+          ansible.builtin.get_url:
+            url: "https://github.com/Yubico/yubioath-flutter/releases/download/7.3.2/{{ yubico_bundle }}.tar.gz"
+            dest: "{{ user_scratch }}/{{ yubico_bundle }}.tar.gz"
+            checksum: sha256:586fae119bd05ccd35e2d6f733f52b0ea39038e7f49b464fcd52703af0895b15
+            mode: "0644"
+
+        - name: Unpack Yubico Authenticator
+          ansible.builtin.unarchive:
+            src: "{{ user_scratch }}/{{ yubico_bundle }}.tar.gz"
+            dest: "{{ home }}/app"
+            remote_src: true
+          when: not ansible_check_mode
+
+    - name: Register the Yubico Authenticator desktop entry
+      ansible.builtin.copy:
+        dest: "{{ home }}/.local/share/applications/com.yubico.yubioath.desktop"
+        mode: "0644"
+        content: |
+          [Desktop Entry]
+          Name=Yubico Authenticator
+          GenericName=Yubico Authenticator
+          Exec="{{ yubico_dir }}/authenticator"
+          Icon={{ yubico_dir }}/linux_support/com.yubico.yubioath.png
+          Type=Application
+          Categories=Utility;
+          Keywords=Yubico;Authenticator;
 
 - name: Password Safe
   ansible.builtin.apt:

@@ -10,7 +10,7 @@
 
 - name: Require x86_64 (binary downloads assume amd64)
   ansible.builtin.assert:
-    that: ansible_architecture == 'x86_64'
+    that: ansible_facts.architecture == 'x86_64'
     fail_msg: This playbook only handles x86_64.
 
 - name: Scratch dir for downloads
@@ -37,9 +37,12 @@
     name:
       - ca-certificates
       - curl
+      - fzf
       - gettext-base
       - git
       - gnupg
+      - neovim
+      - ripgrep
       - unzip
       - vim
       - xz-utils

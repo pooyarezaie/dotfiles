@@ -1,0 +1,169 @@
+---
+# Preserve existing installations. These checksums pin the amd64 releases for
+# fresh workstations. No VPN enrollment, credentials or Coder hosts live here.
+
+- name: Desktop integration and Coder SSH dependencies
+  ansible.builtin.apt:
+    name: [desktop-file-utils, xdg-utils, openssh-client, rsync]
+
+- name: Check for Defguard
+  ansible.builtin.command: dpkg-query -W -f=${db:Status-Status} defguard-client
+  register: defguard_package
+  failed_when: defguard_package.rc not in [0, 1]
+  changed_when: false
+  check_mode: false
+
+- name: Install Defguard desktop client
+  when: defguard_package.stdout != 'installed'
+  block:
+    - name: Download Defguard for Ubuntu 24.04 and newer
+      ansible.builtin.get_url:
+        url: https://github.com/DefGuard/client/releases/download/v2.2.3/defguard-client_2.2.3_amd64.deb
+        checksum: sha256:187a70403729b67e4d2b033326b83cea04883e8bc628dee1be621a66cb43870a
+        dest: "{{ tmp_dir }}/defguard-client.deb"
+        mode: "0644"
+
+    - name: Install Defguard package
+      ansible.builtin.apt:
+        deb: "{{ tmp_dir }}/defguard-client.deb"
+      environment:
+        SUDO_USER: "{{ user }}"
+      when: not ansible_check_mode
+
+- name: Allow the desktop user to talk to the Defguard daemon
+  ansible.builtin.user:
+    name: "{{ user }}"
+    groups: defguard
+    append: true
+  when: not ansible_check_mode or defguard_package.stdout == 'installed'
+
+- name: Enable Defguard service
+  ansible.builtin.systemd:
+    name: defguard-service
+    enabled: true
+    state: started
+  when: not ansible_check_mode or defguard_package.stdout == 'installed'
+
+- name: Installed snaps
+  ansible.builtin.command: snap list
+  register: divar_snaps
+  changed_when: false
+  check_mode: false
+
+- name: Mattermost Desktop
+  ansible.builtin.command: snap install mattermost-desktop
+  when: not divar_snaps.stdout is search('(?m)^mattermost-desktop\s')
+
+- name: Check for existing Coder and Mattermost CLIs
+  ansible.builtin.stat:
+    path: "/usr/local/bin/{{ item.name }}"
+    get_checksum: false
+  register: divar_clis
+  loop:
+    - name: coder
+      url: https://github.com/coder/coder/releases/download/v2.39.6/coder_2.39.6_linux_amd64.tar.gz
+      checksum: sha256:99a9c4080cb9a5afc62620cd32a994a9c5b7d155b8af92206d450479651d89e0
+      member: ./coder
+    - name: mmctl
+      url: https://releases.mattermost.com/mmctl/v10.7.0/linux_amd64.tar
+      checksum: sha256:d9edaa6c43d7f88918caf988debb00fc513ef6290f74d332de91efe10e50c1ba
+      member: mmctl
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Download missing CLI releases
+  ansible.builtin.get_url:
+    url: "{{ item.item.url }}"
+    checksum: "{{ item.item.checksum }}"
+    dest: "{{ tmp_dir }}/{{ item.item.url | basename }}"
+    mode: "0644"
+  loop: "{{ divar_clis.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: not item.stat.exists
+
+- name: Install missing CLI binaries
+  ansible.builtin.unarchive:
+    src: "{{ tmp_dir }}/{{ item.item.url | basename }}"
+    remote_src: true
+    dest: /usr/local/bin
+    include: ["{{ item.item.member }}"]
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ divar_clis.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+  when: not item.stat.exists and not ansible_check_mode
+
+- name: Configure desktop URL handlers
+  become: false
+  vars:
+    coder_nvim: "{{ home }}/.local/share/coder-neovim"
+    desktop_apps: "{{ home }}/.local/share/applications"
+    divar_handlers:
+      - { scheme: coder-neovim, desktop: coder-neovim.desktop }
+      - { scheme: defguard, desktop: defguard-client-handler.desktop }
+  block:
+    - name: Create per-user launcher and client directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - "{{ home }}/.local/bin"
+        - "{{ desktop_apps }}"
+        - "{{ coder_nvim }}"
+
+    - name: Check for the isolated Neovim client
+      ansible.builtin.stat:
+        path: "{{ coder_nvim }}/bin/nvim"
+        get_checksum: false
+      register: coder_nvim_bin
+
+    - name: Download Neovim with native SSH support
+      ansible.builtin.get_url:
+        url: https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-x86_64.tar.gz
+        checksum: sha256:c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
+        dest: "{{ user_scratch }}/coder-neovim.tar.gz"
+        mode: "0600"
+      when: not coder_nvim_bin.stat.exists
+
+    - name: Install Neovim for the Coder launcher only
+      ansible.builtin.unarchive:
+        src: "{{ user_scratch }}/coder-neovim.tar.gz"
+        remote_src: true
+        dest: "{{ coder_nvim }}"
+        extra_opts: [--strip-components=1]
+      when: not coder_nvim_bin.stat.exists and not ansible_check_mode
+
+    - name: Install Coder Neovim launcher
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/setup/files/divar/coder-neovim"
+        dest: "{{ home }}/.local/bin/coder-neovim"
+        mode: "0755"
+
+    - name: Install desktop entries
+      ansible.builtin.template:
+        src: "{{ repo_root }}/setup/files/divar/{{ item.desktop }}.j2"
+        dest: "{{ desktop_apps }}/{{ item.desktop }}"
+        mode: "0644"
+      loop: "{{ divar_handlers }}"
+      register: divar_entries
+
+    - name: Refresh desktop URL registrations
+      ansible.builtin.command: update-desktop-database "{{ desktop_apps }}"
+      when: divar_entries is changed
+
+    - name: Read existing URL associations
+      ansible.builtin.command: xdg-mime query default x-scheme-handler/{{ item.scheme }}
+      changed_when: false
+      check_mode: false
+      register: divar_associations
+      loop: "{{ divar_handlers }}"
+      when: not ansible_check_mode
+
+    - name: Register URL handlers for dashboard links
+      ansible.builtin.command: xdg-mime default {{ item.item.desktop }} x-scheme-handler/{{ item.item.scheme }}
+      loop: "{{ divar_associations.results }}"
+      when: not ansible_check_mode and item.stdout != item.item.desktop

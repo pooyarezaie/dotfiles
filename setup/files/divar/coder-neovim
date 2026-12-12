@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+
+case "${1-}" in
+  coder-neovim://*) workspace=${1#coder-neovim://} ;;
+  *) exit 2 ;;
+esac
+workspace=${workspace%/}
+case "$workspace" in
+  ''|*[!a-zA-Z0-9-]*|-*) exit 2 ;;
+esac
+
+data_home=${XDG_DATA_HOME:-$HOME/.local/share}
+plugins="$data_home/${NVIM_APPNAME:-nvim}/lazy"
+host="coder.$workspace"
+if [ -f "$plugins/lazy.nvim/lua/lazy/init.lua" ]; then
+  if ssh -o BatchMode=yes "$host" 'mkdir -p ~/.local/share/nvim-remote/lazy && test ! -f ~/.local/share/nvim-remote/lazy/lazy.nvim/lua/lazy/init.lua'; then
+    dest="$host:.local/share/nvim-remote/lazy/"
+    rsync -a --ignore-existing --exclude=/lazy.nvim/ "$plugins/" "$dest"
+    rsync -a --ignore-existing "$plugins/lazy.nvim" "$dest"
+  fi
+fi
+
+nvim=$data_home/coder-neovim/bin/nvim
+if [ ! -x "$nvim" ]; then
+  nvim=nvim
+fi
+exec "$nvim" -c "connect ssh://$host"
