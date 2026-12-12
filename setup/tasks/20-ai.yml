@@ -121,25 +121,26 @@
         mode: "0755"
       loop:
         - bin
-        - share/pi-1.10.0
+        - share/pi
 
     - name: Download standalone Pi
-      ansible.builtin.get_url:
-        url: https://github.com/earendil-works/pi/releases/download/v1.10.0/pi-linux-x64.tar.gz
-        checksum: sha256:9d3ab63c88f9974b74526b206592f50b2ef6e5858a5016d174a0234b28a6bd82
-        dest: "{{ user_scratch }}/pi-1.10.0.tar.gz"
-        mode: "0600"
+      ansible.builtin.include_tasks: github-archive.yml
+      vars:
+        github_repo: earendil-works/pi
+        asset_pattern: '^pi-linux-x64\.tar\.gz$'
+        archive_path: "{{ user_scratch }}/pi.tar.gz"
 
     - name: Extract Pi and its bundled resources
       ansible.builtin.unarchive:
-        src: "{{ user_scratch }}/pi-1.10.0.tar.gz"
-        dest: "{{ home }}/.local/share/pi-1.10.0"
+        src: "{{ user_scratch }}/pi.tar.gz"
+        dest: "{{ home }}/.local/share/pi"
+        extra_opts: [--strip-components=1]
         remote_src: true
       when: not ansible_check_mode
 
     - name: Link Pi on the user path
       ansible.builtin.file:
-        src: "{{ home }}/.local/share/pi-1.10.0/pi/pi"
+        src: "{{ home }}/.local/share/pi/pi"
         dest: "{{ home }}/.local/bin/pi"
         state: link
       when: not ansible_check_mode

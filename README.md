@@ -29,6 +29,8 @@ CIS hardening is optional. Review [the hardening tasks](setup/tasks/80-hardening
 
 The `ai` category includes Cursor and Pi. The `security` category installs Yubico Authenticator alongside KeePassXC. The `desktop` category includes GIMP, Gaupol and Gedit.
 
+For missing installations, the playbook downloads stable Linux x86-64 releases of Pi, Yubico Authenticator, Coder and the isolated Neovim client. It verifies each archive against GitHub’s published SHA-256 digest. Existing installations are retained. For Yubico it searches the 20 most recent releases because some releases target Windows only.
+
 ### Workstation preferences
 
 Run `./setup/bootstrap.sh --tags preferences` in your GNOME session to set English (US) and Persian (Iran) input sources, configure your global Git identity and install VS Code with extensions. This category also runs during the default setup.
@@ -37,7 +39,9 @@ Existing Git values are preserved unless you provide `DOTFILES_GIT_NAME` or `DOT
 
 ### Divar
 
-Run this separately to install the Coder CLI, the Coder Neovim launcher, Mattermost Desktop and the Mattermost CLI (`mmctl`). The default setup skips these tools.
+Set `CODER_URL` to your deployment URL before installation to match its server version. Without it the playbook selects the latest stable Coder CLI.
+
+Run this separately to install the Coder CLI, the Coder Neovim launcher and Mattermost Desktop. The default setup skips these tools.
 
 ```bash
 ./setup/bootstrap.sh --tags divar

@@ -113,8 +113,7 @@
 - name: Yubico Authenticator and desktop launcher
   become: false
   vars:
-    yubico_bundle: yubico-authenticator-7.3.2-linux
-    yubico_dir: "{{ home }}/app/{{ yubico_bundle }}"
+    yubico_dir: "{{ (yubico_installs | sort(attribute='mtime', reverse=true) | first).path | dirname if yubico_installs else home ~ '/app/yubico-authenticator' }}"
   block:
     - name: Create application and launcher directories
       ansible.builtin.file:
@@ -124,26 +123,40 @@
         - "{{ home }}/app"
         - "{{ home }}/.local/share/applications"
 
-    - name: Check for the installed Yubico Authenticator release
-      ansible.builtin.stat:
-        path: "{{ yubico_dir }}/authenticator"
-        get_checksum: false
-      register: yubico_binary
+    - name: Find existing Yubico Authenticator installations
+      ansible.builtin.find:
+        paths: "{{ home }}/app"
+        recurse: true
+        depth: 2
+        patterns: '^authenticator$'
+        use_regex: true
+      register: yubico_candidates
+
+    - name: Restrict matches to Yubico application directories
+      ansible.builtin.set_fact:
+        yubico_installs: "{{ yubico_candidates.files | selectattr('path', 'search', '/yubico-authenticator[^/]*/authenticator$') | list }}"
 
     - name: Download and install Yubico Authenticator
-      when: not yubico_binary.stat.exists
+      when: not yubico_installs
       block:
-        - name: Download the verified Linux archive
-          ansible.builtin.get_url:
-            url: "https://github.com/Yubico/yubioath-flutter/releases/download/7.3.2/{{ yubico_bundle }}.tar.gz"
-            dest: "{{ user_scratch }}/{{ yubico_bundle }}.tar.gz"
-            checksum: sha256:586fae119bd05ccd35e2d6f733f52b0ea39038e7f49b464fcd52703af0895b15
-            mode: "0644"
+        - name: Download the latest Linux release
+          ansible.builtin.include_tasks: github-archive.yml
+          vars:
+            github_repo: Yubico/yubioath-flutter
+            release_path: '?per_page=20'
+            asset_pattern: '^yubico-authenticator-[0-9.]+-linux(-x64)?\.tar\.gz$'
+            archive_path: "{{ user_scratch }}/yubico-authenticator.tar.gz"
+
+        - name: Create Yubico installation directory
+          ansible.builtin.file:
+            path: "{{ yubico_dir }}"
+            state: directory
 
         - name: Unpack Yubico Authenticator
           ansible.builtin.unarchive:
-            src: "{{ user_scratch }}/{{ yubico_bundle }}.tar.gz"
-            dest: "{{ home }}/app"
+            src: "{{ user_scratch }}/yubico-authenticator.tar.gz"
+            dest: "{{ yubico_dir }}"
+            extra_opts: [--strip-components=1]
             remote_src: true
           when: not ansible_check_mode
 

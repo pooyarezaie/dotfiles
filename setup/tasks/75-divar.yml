@@ -1,6 +1,5 @@
 ---
-# Preserve existing installations. These checksums pin the amd64 releases for
-# fresh workstations. No credentials or Coder hosts live here.
+# Keep existing installations and resolve releases only for missing tools.
 
 - name: Desktop integration and Coder SSH dependencies
   ansible.builtin.apt:
@@ -16,47 +15,45 @@
   ansible.builtin.command: snap install mattermost-desktop
   when: not divar_snaps.stdout is search('(?m)^mattermost-desktop\s')
 
-- name: Check for existing Coder and Mattermost CLIs
+- name: Check for the Coder CLI
   ansible.builtin.stat:
-    path: "/usr/local/bin/{{ item.name }}"
+    path: /usr/local/bin/coder
     get_checksum: false
-  register: divar_clis
-  loop:
-    - name: coder
-      url: https://github.com/coder/coder/releases/download/v2.39.6/coder_2.39.6_linux_amd64.tar.gz
-      checksum: sha256:99a9c4080cb9a5afc62620cd32a994a9c5b7d155b8af92206d450479651d89e0
-      member: ./coder
-    - name: mmctl
-      url: https://releases.mattermost.com/mmctl/v10.7.0/linux_amd64.tar
-      checksum: sha256:d9edaa6c43d7f88918caf988debb00fc513ef6290f74d332de91efe10e50c1ba
-      member: mmctl
-  loop_control:
-    label: "{{ item.name }}"
+  register: coder_cli
 
-- name: Download missing CLI releases
-  ansible.builtin.get_url:
-    url: "{{ item.item.url }}"
-    checksum: "{{ item.item.checksum }}"
-    dest: "{{ tmp_dir }}/{{ item.item.url | basename }}"
-    mode: "0644"
-  loop: "{{ divar_clis.results }}"
-  loop_control:
-    label: "{{ item.item.name }}"
-  when: not item.stat.exists
+- name: Install missing Coder CLI
+  when: not coder_cli.stat.exists
+  vars:
+    deployment: "{{ lookup('env', 'CODER_URL') | regex_replace('/+$', '') }}"
+  block:
+    - name: Read the configured Coder deployment version
+      ansible.builtin.uri:
+        url: "{{ deployment }}/api/v2/buildinfo"
+        use_netrc: false
+      register: coder_server
+      check_mode: false
+      when: deployment | length > 0
 
-- name: Install missing CLI binaries
-  ansible.builtin.unarchive:
-    src: "{{ tmp_dir }}/{{ item.item.url | basename }}"
-    remote_src: true
-    dest: /usr/local/bin
-    include: ["{{ item.item.member }}"]
-    owner: root
-    group: root
-    mode: "0755"
-  loop: "{{ divar_clis.results }}"
-  loop_control:
-    label: "{{ item.item.name }}"
-  when: not item.stat.exists and not ansible_check_mode
+    - name: Download the matching Coder CLI or latest stable when unconfigured
+      ansible.builtin.include_tasks: github-archive.yml
+      vars:
+        github_repo: coder/coder
+        release_path: >-
+          {{ '/tags/v' ~ (coder_server.json.version.split('+')[0] | regex_replace('^v', '') | urlencode)
+             if deployment else '/latest' }}
+        asset_pattern: '^coder_[0-9.]+_linux_amd64\.tar\.gz$'
+        archive_path: "{{ tmp_dir }}/coder.tar.gz"
+
+    - name: Install Coder CLI
+      ansible.builtin.unarchive:
+        src: "{{ tmp_dir }}/coder.tar.gz"
+        remote_src: true
+        dest: /usr/local/bin
+        include: ["./coder"]
+        owner: root
+        group: root
+        mode: "0755"
+      when: not ansible_check_mode
 
 - name: Configure desktop URL handlers
   become: false
@@ -83,11 +80,11 @@
       register: coder_nvim_bin
 
     - name: Download Neovim with native SSH support
-      ansible.builtin.get_url:
-        url: https://github.com/neovim/neovim/releases/download/v0.13.0/nvim-linux-x86_64.tar.gz
-        checksum: sha256:c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
-        dest: "{{ user_scratch }}/coder-neovim.tar.gz"
-        mode: "0600"
+      ansible.builtin.include_tasks: github-archive.yml
+      vars:
+        github_repo: neovim/neovim
+        asset_pattern: '^nvim-linux-x86_64\.tar\.gz$'
+        archive_path: "{{ user_scratch }}/coder-neovim.tar.gz"
       when: not coder_nvim_bin.stat.exists
 
     - name: Install Neovim for the Coder launcher only
@@ -97,6 +94,20 @@
         dest: "{{ coder_nvim }}"
         extra_opts: [--strip-components=1]
       when: not coder_nvim_bin.stat.exists and not ansible_check_mode
+
+    - name: Verify the isolated client supports the connect command
+      ansible.builtin.command:
+        argv:
+          - "{{ coder_nvim }}/bin/nvim"
+          - --headless
+          - --clean
+          - -c
+          - "if !exists(':connect') | cquit | endif"
+          - -c
+          - qa!
+      changed_when: false
+      check_mode: false
+      when: coder_nvim_bin.stat.exists or not ansible_check_mode
 
     - name: Install Coder Neovim launcher
       ansible.builtin.copy:
