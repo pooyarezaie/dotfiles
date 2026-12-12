@@ -1,7 +1,19 @@
 ---
-# zsh environment: dotfile symlinks, Oh My Zsh + honukai + autosuggestions,
-# zsh login shell, nvm + Node LTS, pnpm. Everything here touches $HOME and
-# runs as the user (become: false) except the login-shell change.
+# zsh environment: dotfile symlinks, Vim/Neovim + vim-plug, Oh My Zsh +
+# honukai + autosuggestions, zsh login shell, nvm + Node LTS, pnpm.
+# Everything here touches $HOME and runs as the user (become: false) except
+# the login-shell change.
+
+- name: Editor config and plugin manager directories
+  become: false
+  ansible.builtin.file:
+    path: "{{ home }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - .config/nvim
+    - .vim/autoload
+    - .local/share/nvim/site/autoload
 
 - name: Look at existing dotfiles
   become: false
@@ -11,6 +23,7 @@
   loop:
     - { dest: .zshrc, src: zsh/zshrc }
     - { dest: .vimrc, src: vim/vimrc }
+    - { dest: .config/nvim/init.vim, src: vim/vimrc }
   loop_control:
     label: "{{ item.dest }}"
   register: dotfile_stat
@@ -37,6 +50,57 @@
   loop: "{{ dotfile_stat.results }}"
   loop_control:
     label: "{{ item.item.dest }}"
+
+- name: vim-plug for Vim and Neovim
+  become: false
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
+    dest: "{{ home }}/{{ item }}"
+    mode: "0644"
+  loop:
+    - .vim/autoload/plug.vim
+    - .local/share/nvim/site/autoload/plug.vim
+
+- name: Vim plugins
+  become: false
+  ansible.builtin.command:
+    argv:
+      - vim
+      - -Nu
+      - "{{ home }}/.vimrc"
+      - -n
+      - -es
+      - -i
+      - NONE
+      - -c
+      - "PlugInstall --sync {{ item }}"
+      - -c
+      - qa!
+  args:
+    creates: "{{ home }}/.vim/plugged/{{ item }}"
+  loop: "{{ vim_plugins }}"
+  loop_control:
+    label: "{{ item }}"
+
+- name: Neovim plugins
+  become: false
+  ansible.builtin.command:
+    argv:
+      - nvim
+      - --headless
+      - -u
+      - "{{ home }}/.config/nvim/init.vim"
+      - -i
+      - NONE
+      - -c
+      - "PlugInstall --sync {{ item }}"
+      - -c
+      - qa!
+  args:
+    creates: "{{ home }}/.local/share/nvim/plugged/{{ item }}"
+  loop: "{{ vim_plugins }}"
+  loop_control:
+    label: "{{ item }}"
 
 - name: Oh My Zsh installer (vendored)
   become: false

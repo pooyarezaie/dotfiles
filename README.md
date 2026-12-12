@@ -12,7 +12,7 @@ cd ~/workspace/github.com/pooyarezaie/dotfiles
 ./setup/bootstrap.sh
 ```
 
-`bootstrap.sh` installs Ansible and runs the playbook in [`setup/`](setup/), which installs everything: apps (official apt repos, snaps, and release binaries), the shell environment (Oh My Zsh with the honukai theme and plugins, nvm with Node LTS, pnpm), and the `~/.zshrc` / `~/.vimrc` symlinks. It is idempotent — re-running converges without changes. Categories can be run individually:
+`bootstrap.sh` installs Ansible and runs the playbook in [`setup/`](setup/), which installs everything: apps (official apt repos, snaps, and release binaries), the shell environment (Oh My Zsh with the honukai theme and plugins, nvm with Node LTS, pnpm), Vim/Neovim with vim-plug and a shared plugin configuration, and the `~/.zshrc` / `~/.vimrc` symlinks. It is idempotent — re-running converges without changes. Categories can be run individually:
 
 ```bash
 ./setup/bootstrap.sh --tags containers   # browsers ai containers devcli security desktop preferences shell
@@ -46,6 +46,16 @@ Run this separately to install Defguard, the Coder CLI, the Coder Neovim launche
 Log out and back in for group changes, then sign in to Defguard, Coder and Mattermost. Account credentials and connection profiles stay outside this repository.
 
 For the Neovim dashboard shortcut, run `coder login <deployment-url>` and `coder config-ssh` so SSH can resolve `coder.<workspace>`. The launcher uses its own Neovim client under `~/.local/share/coder-neovim`.
+
+### Vim and Neovim
+
+Both editors use [`vim/vimrc`](vim/vimrc), with Neovim linked through `~/.config/nvim/init.vim`. The shell setup installs vim-plug and any missing plugins separately for each editor:
+
+```bash
+./setup/bootstrap.sh --tags shell
+```
+
+The starter plugins are fzf.vim, NERDTree, vim-fugitive, vim-gitgutter, and lightline.vim. Use `:PlugUpdate` inside either editor to update its plugins and `:PlugClean` to remove plugins no longer declared in `vim/vimrc`.
 
 Secrets are deliberately not automated; see [Secrets Management](#secrets-management) below and [`DESIGN.md`](DESIGN.md).
 

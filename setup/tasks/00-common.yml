@@ -37,9 +37,12 @@
     name:
       - ca-certificates
       - curl
+      - fzf
       - gettext-base
       - git
       - gnupg
+      - neovim
+      - ripgrep
       - unzip
       - vim
       - xz-utils

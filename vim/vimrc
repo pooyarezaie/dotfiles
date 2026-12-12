@@ -18,3 +18,16 @@ set hlsearch
 set ignorecase
 set smartcase
 set backspace=indent,eol,start
+set laststatus=2
+
+" vim-plug is installed by setup/tasks/70-shell.yml. Keep plugin directory
+" names in sync with vim_plugins in setup/vars/main.yml.
+if !empty(globpath(&runtimepath, 'autoload/plug.vim'))
+    call plug#begin()
+    Plug 'junegunn/fzf.vim'
+    Plug 'preservim/nerdtree'
+    Plug 'tpope/vim-fugitive'
+    Plug 'airblade/vim-gitgutter'
+    Plug 'itchyny/lightline.vim'
+    call plug#end()
+endif
