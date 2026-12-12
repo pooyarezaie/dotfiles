@@ -41,7 +41,7 @@ opt-in tag): network sysctls, exotic module blacklist, pwquality policy,
 pwhistory, nullok removal, password aging + umask, core dumps, /dev/shm
 mount options, cron/at restrictions, journald→rsyslog, timesyncd NTP, apport
 off, apparmor-utils + kernel args, auditd, ftp/tnftp/ldap-utils removal,
-sudo logfile, GNOME screensaver/automount/user-list/banner, XDMCP off, sshd
+sudo logfile (when supported by the active sudo provider), GNOME screensaver/automount/user-list/banner, XDMCP off, sshd
 AllowUsers, wheel-for-su, ufw loopback rules.
 
 **Fix via `usg fix` on this machine** (risky to hand-roll — the common-auth

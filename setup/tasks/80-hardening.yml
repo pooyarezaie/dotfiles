@@ -239,17 +239,54 @@
   ansible.builtin.shell: systemctl disable --now rsync.service rsync.socket 2>/dev/null || true
   changed_when: false
 
-- name: Log sudo usage to a dedicated file
-  ansible.builtin.copy:
-    dest: /etc/sudoers.d/90-sudo-logfile
-    mode: "0440"
-    content: |
+# sudo-rs can reject logfile. Test the active parser before touching sudoers.
+- name: Configure sudo logging where supported
+  tags: [sudo_logging]
+  vars:
+    sudo_log_rule: |
       Defaults logfile="/var/log/sudo.log"
-  register: sudoers_logfile
+    sudo_log_path: /etc/sudoers.d/90-sudo-logfile
+  block:
+    - name: Check whether visudo accepts the logfile setting
+      ansible.builtin.command:
+        cmd: visudo -cf -
+        stdin: "{{ sudo_log_rule }}"
+        stdin_add_newline: false
+      register: sudo_log_probe
+      changed_when: false
+      check_mode: false
+      failed_when: >-
+        sudo_log_probe.rc != 0 and
+        "unknown setting: 'logfile'" not in sudo_log_probe.stderr
 
-- name: Validate sudoers
-  ansible.builtin.command: visudo -cf /etc/sudoers.d/90-sudo-logfile
-  when: sudoers_logfile is changed
+    - name: Install validated sudo logging rule
+      ansible.builtin.copy:
+        dest: "{{ sudo_log_path }}"
+        mode: "0440"
+        content: "{{ sudo_log_rule }}"
+        validate: visudo -cf %s
+      when: sudo_log_probe.rc == 0
+
+    - name: Check for the incompatible rule from earlier runs
+      ansible.builtin.stat:
+        path: "{{ sudo_log_path }}"
+        checksum_algorithm: sha256
+        follow: false
+      register: old_log_rule
+      when: sudo_log_probe.rc != 0
+
+    - name: Move only the original unsupported rule outside the active configuration
+      ansible.builtin.command:
+        argv: [mv, --, "{{ sudo_log_path }}", "{{ sudo_log_path }}.disabled"]
+        creates: "{{ sudo_log_path }}.disabled"
+      when:
+        - sudo_log_probe.rc != 0
+        - old_log_rule.stat.isreg | default(false)
+        - old_log_rule.stat.checksum == (sudo_log_rule | hash('sha256'))
+
+    - name: Check the complete sudoers configuration
+      ansible.builtin.command: visudo -c
+      changed_when: false
 
 - name: GNOME hardening (screensaver lock, no automount, no user list, login banner)
   ansible.builtin.copy:
