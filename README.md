@@ -4,7 +4,7 @@ Personal tools for setting up and maintaining a secure workstation.
 
 ## Fresh machine
 
-Clone the repo to the exact path `zsh/zshrc` hardcodes, then run the bootstrap script:
+The setup targets Ubuntu 26.04 LTS on x86-64. Clone the repo to the exact path `zsh/zshrc` hardcodes, then run the bootstrap script:
 
 ```bash
 git clone https://github.com/pooyarezaie/dotfiles.git ~/workspace/github.com/pooyarezaie/dotfiles
@@ -15,9 +15,37 @@ cd ~/workspace/github.com/pooyarezaie/dotfiles
 `bootstrap.sh` installs Ansible and runs the playbook in [`setup/`](setup/), which installs everything: apps (official apt repos, snaps, and release binaries), the shell environment (Oh My Zsh with the honukai theme and plugins, nvm with Node LTS, pnpm), and the `~/.zshrc` / `~/.vimrc` symlinks. It is idempotent — re-running converges without changes. Categories can be run individually:
 
 ```bash
-./setup/bootstrap.sh --tags containers   # browsers ai containers devcli security desktop shell
+./setup/bootstrap.sh --tags containers   # browsers ai containers devcli security desktop preferences shell
 ./setup/bootstrap.sh --check --diff      # dry run
 ```
+
+### Security settings
+
+Every run sets `~/.ssh` to `0700` and existing regular files `~/.ssh/config` and `~/.gitconfig` to `0600`. The permission tasks skip symlinks. Restore SSH files with private permissions if you copy them back after setup.
+
+CIS hardening is optional. Review [the hardening tasks](setup/tasks/80-hardening.yml) before running `./setup/bootstrap.sh --tags hardening`, which changes password policies, PAM, kernel settings and desktop defaults.
+
+### Workstation applications
+
+The `ai` category includes Cursor, Kimi Code and Pi. The `security` category installs Yubico Authenticator alongside KeePassXC. The `desktop` category includes GIMP, Gaupol and Gedit.
+
+### Workstation preferences
+
+Run `./setup/bootstrap.sh --tags preferences` in your GNOME session to set English (US) and Persian (Iran) input sources, configure your global Git identity and install VS Code with extensions. This category also runs during the default setup.
+
+Existing Git values are preserved unless you provide `DOTFILES_GIT_NAME` or `DOTFILES_GIT_EMAIL`. On a fresh machine the playbook prompts for missing values. Set both variables before an unattended setup.
+
+### Divar
+
+Run this separately to install Defguard, the Coder CLI, the Coder Neovim launcher, Mattermost Desktop and the Mattermost CLI (`mmctl`). The default setup skips these tools.
+
+```bash
+./setup/bootstrap.sh --tags divar
+```
+
+Log out and back in for group changes, then sign in to Defguard, Coder and Mattermost. Account credentials and connection profiles stay outside this repository.
+
+For the Neovim dashboard shortcut, run `coder login <deployment-url>` and `coder config-ssh` so SSH can resolve `coder.<workspace>`. The launcher uses its own Neovim client under `~/.local/share/coder-neovim`.
 
 Secrets are deliberately not automated; see [Secrets Management](#secrets-management) below and [`DESIGN.md`](DESIGN.md).
 

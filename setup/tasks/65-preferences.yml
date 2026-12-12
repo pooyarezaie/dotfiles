@@ -1,0 +1,84 @@
+---
+- name: Configure workstation preferences for the invoking user
+  become: false
+  block:
+    - name: Configure US English and Persian keyboard layouts
+      vars:
+        input_sources: "[('xkb', 'us'), ('xkb', 'ir')]"
+      block:
+        - name: Read GNOME input sources
+          ansible.builtin.command: gsettings get org.gnome.desktop.input-sources sources
+          register: current_sources
+          changed_when: false
+          check_mode: false
+
+        - name: Set GNOME input sources in keyboard switching order
+          ansible.builtin.command:
+            argv: [gsettings, set, org.gnome.desktop.input-sources, sources, "{{ input_sources }}"]
+          when: current_sources.stdout != input_sources
+
+    - name: Configure global Git identity
+      vars:
+        git_fields:
+          - name
+          - email
+      block:
+        - name: Read existing Git name and email
+          ansible.builtin.command: git config --global --get user.{{ item }}
+          loop: "{{ git_fields }}"
+          register: git_identity
+          failed_when: git_identity.rc not in [0, 1]
+          changed_when: false
+          check_mode: false
+          no_log: true
+
+        - name: Ask for any missing Git identity values
+          ansible.builtin.pause:
+            prompt: "Enter Git user.{{ item }} (leave blank to skip)"
+            echo: false
+          loop: "{{ git_fields }}"
+          loop_control:
+            index_var: field_index
+          register: git_answers
+          when:
+            - not ansible_check_mode
+            - not git_identity.results[field_index].stdout
+            - not lookup('env', 'DOTFILES_GIT_' ~ (item | upper))
+          no_log: true
+
+        - name: Save supplied Git identity values
+          vars:
+            explicit_value: "{{ lookup('env', 'DOTFILES_GIT_' ~ (item | upper)) }}"
+            git_value: "{{ explicit_value or (git_answers.results[field_index].user_input | default('') | trim) }}"
+          ansible.builtin.command:
+            argv: [git, config, --global, "user.{{ item }}", "{{ git_value }}"]
+          loop: "{{ git_fields }}"
+          loop_control:
+            index_var: field_index
+          when:
+            - git_value | length > 0
+            - git_identity.results[field_index].stdout != git_value
+          no_log: true
+
+    # Install extension packs once and let VS Code resolve their dependencies.
+    - name: List installed VS Code extensions
+      ansible.builtin.command: /usr/bin/code --list-extensions
+      register: code_extensions
+      check_mode: false
+      changed_when: false
+      failed_when: not ansible_check_mode and code_extensions.rc != 0
+
+    - name: Install missing VS Code extensions
+      ansible.builtin.command: /usr/bin/code --install-extension {{ item }}
+      loop:
+        - coder.coder-remote
+        - golang.go
+        - ms-azuretools.vscode-containers
+        - ms-python.python
+        - ms-vscode-remote.vscode-remote-extensionpack
+        - ms-vscode.makefile-tools
+        - ms-vscode.vscode-chat-customizations-evaluations
+        - vscodevim.vim
+      when:
+        - code_extensions.rc == 0
+        - item not in (code_extensions.stdout_lines | map('lower') | list)

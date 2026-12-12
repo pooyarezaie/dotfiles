@@ -1,6 +1,50 @@
 ---
 # Runs after every category (tag: always).
 
+# Run after Git Credential Manager and the Git identity tasks, either of
+# which can create ~/.gitconfig. Leave symlinked configurations alone.
+- name: Restrict SSH and Git file permissions
+  become: false
+  block:
+    - name: Inspect the SSH directory without following links
+      ansible.builtin.stat:
+        path: "{{ home }}/.ssh"
+        follow: false
+        get_checksum: false
+        get_mime: false
+      register: ssh_directory
+
+    - name: Keep the SSH directory private
+      ansible.builtin.file:
+        path: "{{ home }}/.ssh"
+        state: directory
+        mode: "0700"
+        follow: false
+      when: not ssh_directory.stat.exists or ssh_directory.stat.isdir
+
+    - name: Inspect existing configuration files
+      ansible.builtin.stat:
+        path: "{{ home }}/{{ item }}"
+        follow: false
+        get_checksum: false
+        get_mime: false
+      loop:
+        - .gitconfig
+        - .ssh/config
+      when: item == '.gitconfig' or ssh_directory.stat.isdir | default(false)
+      register: private_configs
+
+    - name: Keep regular configuration files private
+      ansible.builtin.file:
+        path: "{{ home }}/{{ item.item }}"
+        state: file
+        mode: "0600"
+        follow: false
+      loop: "{{ private_configs.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: item.stat.isreg | default(false)
+
 - name: Clean up orphaned packages
   ansible.builtin.apt:
     autoremove: true
