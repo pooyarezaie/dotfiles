@@ -36,8 +36,8 @@ Results from 2026-10-15 in brackets where already run:
 
 ## CIS level-2 audit triage (2026-10-15)
 
-**Fixed by the playbook** — `./setup/bootstrap.sh --tags hardening` (new,
-opt-in tag): network sysctls, exotic module blacklist, pwquality policy,
+**Included in the standard setup** — network sysctls, exotic module
+blacklist, pwquality policy,
 pwhistory, nullok removal, password aging + umask, core dumps, /dev/shm
 mount options, cron/at restrictions, journald→rsyslog, timesyncd NTP, apport
 off, apparmor-utils + kernel args, auditd, ftp/tnftp/ldap-utils removal,
@@ -119,8 +119,6 @@ sudo find /var/log \! -user root \! -group root -type f | head   # ownership fai
 
 ## Code-level nits
 
-- `export_claude` echoes the proxy address to the terminal. Reason: DESIGN.md
-  says functions never print secret values; print "proxy set" instead.
 - The vendored keys `setup/files/{chatgpt,netbird}.asc` are TOFU. Reason:
   verify once against vendor docs — NetBird `EFE3 7DF0 47DF 7CCD F1FC 54FA
   83F7 9AD0 2977 8355` (uid "Wiretrustee", their pre-rename name), ChatGPT

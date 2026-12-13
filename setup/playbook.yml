@@ -4,8 +4,8 @@
 #
 #   ansible-playbook setup/playbook.yml --ask-become-pass [--tags <category>]
 #
-# Categories: browsers ai containers devcli security desktop preferences shell
-# Opt-in categories: --tags divar or --tags hardening
+# Categories: browsers ai containers devcli security desktop preferences shell hardening
+# Opt-in category: --tags divar
 # (00-common and 90-summary always run.) Idempotent: a second full run
 # reports changed=0.
 #
@@ -64,9 +64,9 @@
       ansible.builtin.import_tasks: tasks/75-divar.yml
       tags: [never, divar]
 
-    - name: CIS hardening (opt-in)
+    - name: CIS hardening
       ansible.builtin.import_tasks: tasks/80-hardening.yml
-      tags: [never, hardening]
+      tags: [hardening]
 
   post_tasks:
     - name: Summary
