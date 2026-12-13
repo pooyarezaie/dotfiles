@@ -15,7 +15,7 @@ cd ~/workspace/github.com/pooyarezaie/dotfiles
 `bootstrap.sh` installs Ansible and runs the playbook in [`setup/`](setup/), which installs everything: apps (official apt repos, snaps, and release binaries), the shell environment (Oh My Zsh with the honukai theme and plugins, nvm with Node LTS, pnpm), Vim/Neovim with vim-plug and a shared plugin configuration, and the `~/.zshrc` / `~/.vimrc` symlinks. It is idempotent — re-running converges without changes. Categories can be run individually:
 
 ```bash
-./setup/bootstrap.sh --tags containers   # browsers ai containers devcli security desktop preferences shell
+./setup/bootstrap.sh --tags containers   # browsers ai containers devcli security desktop preferences shell hardening
 ./setup/bootstrap.sh --check --diff      # dry run
 ```
 
@@ -23,7 +23,7 @@ cd ~/workspace/github.com/pooyarezaie/dotfiles
 
 Every run sets `~/.ssh` to `0700` and existing regular files `~/.ssh/config` and `~/.gitconfig` to `0600`. The permission tasks skip symlinks. Restore SSH files with private permissions if you copy them back after setup.
 
-CIS hardening is optional. Review [the hardening tasks](setup/tasks/80-hardening.yml) before running `./setup/bootstrap.sh --tags hardening`, which changes password policies, PAM, kernel settings and desktop defaults.
+CIS hardening is part of the standard workstation setup. Review [the hardening tasks](setup/tasks/80-hardening.yml) before running setup. They change password policies, PAM, kernel settings and desktop defaults. To reapply just this category, run `./setup/bootstrap.sh --tags hardening`.
 
 ### Workstation applications
 
@@ -101,15 +101,6 @@ Decrypts `zsh/secrets.age` into a temp file, opens it in `$EDITOR` (defaults to 
 edit_secrets
 ```
 
-### `export_claude`
-
-Sets `HTTP_PROXY` and `HTTPS_PROXY` using `CLAUDE_PROXY_IP` and `CLAUDE_PROXY_PORT` from secrets. Requires `load_secrets` to be run first.
-
-```bash
-load_secrets      # enter password
-export_claude     # proxy is now active
-```
-
 ### `kube_unlock`
 
 Renders `kube/config.template` into `$XDG_RUNTIME_DIR/kube/config` (tmpfs, 0600) by substituting the `KUBE_*` and `OIDC_*` env vars, then exports `KUBECONFIG` so `kubectl` uses the rendered file in this shell only. `kubelogin`'s short-lived OIDC token cache is pinned to `$XDG_RUNTIME_DIR/kube/oidc-cache` (also tmpfs) via `--token-cache-dir`, so refresh/access tokens share the same per-session lifetime. Requires `load_secrets` first and `envsubst` (from `gettext-base`).
@@ -123,24 +114,6 @@ kubectl get pods
 Another terminal running kubectl won't have `KUBECONFIG` set and will fall through to whatever (if anything) is at `~/.kube/config`.
 
 See [`DESIGN.md`](DESIGN.md) for why the workflow is structured this way and what alternatives were considered.
-
-### `claude_wipe`
-
-Shreds Claude Code's local state under `~/.claude` (conversation transcripts, per-session file history, session env state, etc.) while keeping `.credentials.json`, `settings.json`, and `plugins/`. Useful after a session in which secrets were pasted or read into Claude's context.
-
-```bash
-claude_wipe                  # wipes the most recent session
-claude_wipe <session-uuid>   # wipes a specific session
-claude_wipe --all            # wipes everything transient (prompts to confirm)
-claude_wipe --with-memory    # --all plus per-project memory/ and downloads/
-claude_wipe --all --dry-run  # list what would be shredded; modifies nothing
-```
-
-Per-project `memory/` and `downloads/` are preserved by default on `--all` because they're deliberate long-term state (curated memory, files you explicitly fetched), not session spillover. Pass `--with-memory` to wipe them too.
-
-`--dry-run` composes with any mode (bare, `<sid>`, `--all`, `--with-memory`) and prints the targets without touching anything.
-
-If Claude Code is actively running, the transcript file can be recreated mid-wipe; the function prints a reminder. Close Claude first for a clean sweep.
 
 ## Secrets Management
 

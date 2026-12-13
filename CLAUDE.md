@@ -21,7 +21,7 @@ Personal dotfiles: a zsh config plus a small library of shell functions for work
 
 - `functions.sh` sets `DOTFILES_DIR="${0:A:h:h}"` — the parent of the directory the script lives in. All functions that read repo-relative files (e.g. `secrets.age`, `kube/config.template`) go through this variable, so if you add new helpers that touch repo files, use `${DOTFILES_DIR}/...` rather than hardcoding paths.
 - Secret lifecycle: plaintext `secrets.env` is never committed. `load_secrets` decrypts `secrets.age` and **parses** (does not `eval`) the `export KEY=VALUE` lines into the current shell, rejecting a denylist of shell/loader-hijacking vars (`PATH`, `LD_*`, `PROMPT_COMMAND`, etc.). `edit_secrets` decrypts to a temp file under `$XDG_RUNTIME_DIR` (tmpfs) with `chmod 600`, opens `$EDITOR`, re-encrypts with a passphrase on save, and **shreds every file in the tmpdir via a `trap ... EXIT HUP INT QUIT TERM`** — so any new edit helpers must preserve that trap signal list or they'll leak plaintext on terminal close / Ctrl-\.
-- `export_claude` and `kube_unlock` both depend on variables populated by `load_secrets` — they check for them explicitly and error out with a clear message rather than silently running with empty values. Keep this pattern for any function that reads secret-sourced env vars.
+- `kube_unlock` checks that `load_secrets` populated the required variables and reports a clear error if any are missing. Keep this pattern for any function that reads secret-sourced env vars.
 
 ## Testing changes
 

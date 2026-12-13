@@ -17,8 +17,11 @@ Two tiers, in descending order of importance:
    (YubiKey). Software-only schemes do not beat this threat.
 
 The design targets tier 1 rigorously and accepts tier 2 as a documented
-limitation. If tier 2 ever matters, the answer is a YubiKey / hardware
-token, not more shell hardening.
+limitation. It still aims to reduce the window of exposure by keeping
+secrets encrypted at rest and making them available only when needed,
+for as short a time as practical. This limits what an attacker can
+recover at any given moment, even though it cannot protect against
+persistent malware running as the user.
 
 ## Secrets are one encrypted env file, not a keyring
 
@@ -37,16 +40,18 @@ by `load_secrets` for the current shell only. Chosen over:
   the shell functions can swap `age -d` for `sops -d` with few changes.
 - **`chezmoi`** — whole dotfiles manager; too much scope for a personal
   repo that already works as plain symlinks.
-- **`pass`** — per-secret files, different mental model. Doesn't solve
-  the "load a bunch of env vars at once" problem as naturally.
+- **`pass`** — Per-secret files provide better isolation and allow secrets
+  to be retrieved individually. The trade-off is a more cumbersome workflow,
+  especially when loading multiple environment variables at once.
 
 ## `load_secrets`: parse, don't `eval`
 
-Earlier versions `eval`-ed the decrypted content. A tampered `secrets.age`
-would then run arbitrary code at shell startup. The parser now reads one
-line at a time, accepts `[A-Za-z_][A-Za-z0-9_]*=` with optional leading
-`export`, strips trailing `\r` (for files ever edited on Windows/WSL),
-and rejects everything else.
+`load_secrets` parses decrypted text as data so the shell does not execute
+commands embedded in a tampered `secrets.age`. It reads one line at a
+time and strips a trailing `\r` so Windows line endings stay out of the
+values. It ignores empty lines and lines starting with `#`. After an
+optional `export ` prefix, each assignment must start with
+`[A-Za-z_][A-Za-z0-9_]*=`. The parser warns and skips malformed lines.
 
 It also refuses a denylist of environment variables that could hijack the
 shell or loader even when well-formed: `PATH`, `LD_*`, `DYLD_*`, `IFS`,
