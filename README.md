@@ -101,6 +101,18 @@ Decrypts `zsh/secrets.age` into a temp file, opens it in `$EDITOR` (defaults to 
 edit_secrets
 ```
 
+### `cx` (Divar setup)
+
+Run Codex in a remote tmux session after signing in with `coder login`. The workspace needs both tmux and Codex.
+
+```bash
+cx review coding-analysis  # start or reattach to codex-review
+cx review                  # defaults to pooya/coding-analysis
+cx ls coding-analysis      # list Codex sessions
+```
+
+Press Ctrl+B then D to detach. Run the same command to reconnect while the workspace stays running.
+
 ### `kube_unlock`
 
 Renders `kube/config.template` into `$XDG_RUNTIME_DIR/kube/config` (tmpfs, 0600) by substituting the `KUBE_*` and `OIDC_*` env vars, then exports `KUBECONFIG` so `kubectl` uses the rendered file in this shell only. `kubelogin`'s short-lived OIDC token cache is pinned to `$XDG_RUNTIME_DIR/kube/oidc-cache` (also tmpfs) via `--token-cache-dir`, so refresh/access tokens share the same per-session lifetime. Requires `load_secrets` first and `envsubst` (from `gettext-base`).

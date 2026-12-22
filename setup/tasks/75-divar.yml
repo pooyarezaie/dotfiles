@@ -55,7 +55,7 @@
         mode: "0755"
       when: not ansible_check_mode
 
-- name: Configure desktop URL handlers
+- name: Configure Coder commands and desktop URL handlers
   become: false
   vars:
     coder_nvim: "{{ home }}/.local/share/coder-neovim"
@@ -72,6 +72,12 @@
         - "{{ home }}/.local/bin"
         - "{{ desktop_apps }}"
         - "{{ coder_nvim }}"
+
+    - name: Install Codex session launcher
+      ansible.builtin.copy:
+        src: "{{ repo_root }}/setup/files/divar/cx"
+        dest: "{{ home }}/.local/bin/cx"
+        mode: "0755"
 
     - name: Check for the isolated Neovim client
       ansible.builtin.stat:
