@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -eu
+usage() {
+  echo 'Usage: cx SESSION [WORKSPACE]
+       cx ls [WORKSPACE]
+Default workspace: pooya/coding-analysis
+Use letters, numbers, underscores or hyphens for SESSION.
+Detach with Ctrl+B then D. Run the same command to reconnect.'
+}
+case ${1-} in -h|--help) usage; exit 0;; esac
+if (( $# < 1 || $# > 2 )); then usage >&2; exit 2; fi
+workspace=${2-pooya/coding-analysis}
+if [[ ! $workspace =~ ^([a-zA-Z0-9_][a-zA-Z0-9_.-]*/)?[a-zA-Z0-9_][a-zA-Z0-9_.-]*$ ]]; then
+  echo 'Expected a workspace name or owner/workspace.' >&2; exit 2
+fi
+if [[ $1 == ls ]]; then
+  exec coder ssh "$workspace" -- 'sessions=$(tmux ls 2>&1) || case "$sessions" in
+    *"no server running"*|*"No such file or directory"*|*"no sessions"*) sessions="" ;;
+    *) echo "$sessions" >&2; exit 1 ;;
+  esac
+  printf "%s\n" "$sessions" | grep -E "^codex(-|:)" || echo "No Codex sessions."'
+fi
+if [[ ! $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]; then usage >&2; exit 2; fi
+name=$1
+case $name in codex|codex-*) ;; *) name=codex-$name;; esac
+exec coder ssh -t "$workspace" -- "tmux new-session -A -s $name codex"
