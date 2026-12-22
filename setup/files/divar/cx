@@ -5,6 +5,7 @@ usage() {
        cx ls [WORKSPACE]
 Default workspace: pooya/coding-analysis
 Use letters, numbers, underscores or hyphens for SESSION.
+Scroll with the mouse wheel or Ctrl+B then [ and Page Up. Press q to return.
 Detach with Ctrl+B then D. Run the same command to reconnect.'
 }
 case ${1-} in -h|--help) usage; exit 0;; esac
@@ -23,4 +24,5 @@ fi
 if [[ ! $1 =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*$ ]]; then usage >&2; exit 2; fi
 name=$1
 case $name in codex|codex-*) ;; *) name=codex-$name;; esac
-exec coder ssh -t "$workspace" -- "tmux new-session -A -s $name codex"
+exec coder ssh -t "$workspace" -- \
+  "tmux new-session -A -s $name 'codex --no-alt-screen' \; set-option -t $name mouse on"

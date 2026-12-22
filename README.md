@@ -113,6 +113,8 @@ cx ls coding-analysis      # list Codex sessions
 
 Press Ctrl+B then D to detach. Run the same command to reconnect while the workspace stays running.
 
+New sessions run Codex with `--no-alt-screen` so tmux keeps scrollback. Use the mouse wheel or press Ctrl+B then [ and use Page Up. Press q to leave copy mode. Reattaching enables the mouse for that session and leaves the running Codex process unchanged.
+
 ### `kube_unlock`
 
 Renders `kube/config.template` into `$XDG_RUNTIME_DIR/kube/config` (tmpfs, 0600) by substituting the `KUBE_*` and `OIDC_*` env vars, then exports `KUBECONFIG` so `kubectl` uses the rendered file in this shell only. `kubelogin`'s short-lived OIDC token cache is pinned to `$XDG_RUNTIME_DIR/kube/oidc-cache` (also tmpfs) via `--token-cache-dir`, so refresh/access tokens share the same per-session lifetime. Requires `load_secrets` first and `envsubst` (from `gettext-base`).
