@@ -12,7 +12,7 @@ cd ~/workspace/github.com/pooyarezaie/dotfiles
 ./setup/bootstrap.sh
 ```
 
-`bootstrap.sh` installs Ansible and runs the playbook in [`setup/`](setup/), which installs everything: apps (official apt repos, snaps, and release binaries), the shell environment (Oh My Zsh with the honukai theme and plugins, nvm with Node LTS, pnpm), Vim/Neovim with vim-plug and a shared plugin configuration, and the `~/.zshrc` / `~/.vimrc` symlinks. It is idempotent — re-running converges without changes. Categories can be run individually:
+`bootstrap.sh` installs Ansible and runs the playbook in [`setup/`](setup/), which installs everything: apps (official apt repos, snaps, and release binaries), the shell environment (Oh My Zsh with the honukai theme and plugins, nvm with Node LTS, pnpm), Vim with vim-plug, Neovim with a standalone Lua configuration, and the `~/.zshrc` / `~/.vimrc` symlinks. It is idempotent — re-running converges without changes. Categories can be run individually:
 
 ```bash
 ./setup/bootstrap.sh --tags containers   # browsers ai containers devcli security desktop preferences shell hardening
@@ -53,13 +53,9 @@ For the Neovim dashboard shortcut, run `coder login <deployment-url>` and `coder
 
 ### Vim and Neovim
 
-Both editors use [`vim/vimrc`](vim/vimrc), with Neovim linked through `~/.config/nvim/init.vim`. The shell setup installs vim-plug and any missing plugins separately for each editor:
+Zsh uses Neovim as the default editor. Its Lua configuration uses lazy.nvim to manage individual plugins. Run `nvim .` from a project and tap Space in Normal mode to see the shortcuts. Open the [workflow guide](nvim/README.md) with `Space f G`. Use `Space a n` to start a Pi or Codex task in its own Git worktree. Classic `vim` keeps [vim/vimrc](vim/vimrc) and vim-plug.
 
-```bash
-./setup/bootstrap.sh --tags shell
-```
-
-The starter plugins are fzf.vim, NERDTree, vim-fugitive, vim-gitgutter, and lightline.vim. Use `:PlugUpdate` inside either editor to update its plugins and `:PlugClean` to remove plugins no longer declared in `vim/vimrc`.
+The `shell` category links `~/.config/nvim` to [nvim/](nvim/), backs up an existing configuration as `~/.config/nvim.pre-dotfiles`, and installs plugins, Mason tools and Tree-sitter parsers. Run `:DevInstall` to install missing tools again. The `ai` category supplies Pi and Codex. The `devcli` category provides Go and gopls.
 
 Secrets are deliberately not automated; see [Secrets Management](#secrets-management) below and [`DESIGN.md`](DESIGN.md).
 
@@ -95,7 +91,7 @@ load_secrets
 
 ### `edit_secrets`
 
-Decrypts `zsh/secrets.age` into a temp file, opens it in `$EDITOR` (defaults to `vim`), and re-encrypts with a passphrase on close. The plaintext temp file is shredded on exit, even if the editor is interrupted. Skips re-encryption if the contents are unchanged.
+Decrypts `zsh/secrets.age` into a temp file, opens it in `$EDITOR` (Neovim with plugins and persistent history disabled by default), and re-encrypts with a passphrase on close. The plaintext temp file is shredded on exit, even if the editor is interrupted. Skips re-encryption if the contents are unchanged.
 
 ```bash
 edit_secrets

@@ -82,6 +82,10 @@ function edit_secrets {
     local before after
     before=$(sha256sum "$tmpfile")
     case "${EDITOR:-vim}" in
+        *nvim)
+            # Keep decrypted content out of plugins, session history and undo files.
+            ${EDITOR} -u NONE -n -i NONE --cmd 'set nobackup nowritebackup noundofile' "$tmpfile"
+            ;;
         *vim|*vi)
             ${EDITOR:-vim} -n -i NONE \
                 --cmd 'set nobackup nowritebackup noundofile noswapfile viminfo=' \
@@ -117,11 +121,11 @@ function kube_unlock {
     fi
 
     local required=(
-        KUBE_SERVER_HWB KUBE_SERVER_NEDA
-        KUBE_CA_DATA_HWB KUBE_CA_DATA_NEDA
+        KUBE_SERVER_BRS KUBE_SERVER_NEDA KUBE_SERVER_STAGE
+        KUBE_CA_DATA_BRS KUBE_CA_DATA_NEDA KUBE_CA_DATA_STAGE
         OIDC_ISSUER_URL
-        OIDC_CLIENT_ID_HWB OIDC_CLIENT_ID_NEDA
-        OIDC_CLIENT_SECRET_HWB OIDC_CLIENT_SECRET_NEDA
+        OIDC_CLIENT_ID_BRS OIDC_CLIENT_ID_NEDA OIDC_CLIENT_ID_STAGE
+        OIDC_CLIENT_SECRET_BRS OIDC_CLIENT_SECRET_NEDA OIDC_CLIENT_SECRET_STAGE
     )
     local var missing=()
     for var in "${required[@]}"; do
@@ -146,11 +150,11 @@ function kube_unlock {
     # Restrict substitution to the listed vars so no stray $FOO inside a
     # secret value gets interpreted.
     KUBE_OIDC_CACHE_DIR="$oidc_cache" envsubst \
-        '${KUBE_SERVER_HWB} ${KUBE_SERVER_NEDA}
-         ${KUBE_CA_DATA_HWB} ${KUBE_CA_DATA_NEDA}
+        '${KUBE_SERVER_BRS} ${KUBE_SERVER_NEDA} ${KUBE_SERVER_STAGE}
+         ${KUBE_CA_DATA_BRS} ${KUBE_CA_DATA_NEDA} ${KUBE_CA_DATA_STAGE}
          ${OIDC_ISSUER_URL}
-         ${OIDC_CLIENT_ID_HWB} ${OIDC_CLIENT_ID_NEDA}
-         ${OIDC_CLIENT_SECRET_HWB} ${OIDC_CLIENT_SECRET_NEDA}
+         ${OIDC_CLIENT_ID_BRS} ${OIDC_CLIENT_ID_NEDA} ${OIDC_CLIENT_ID_STAGE}
+         ${OIDC_CLIENT_SECRET_BRS} ${OIDC_CLIENT_SECRET_NEDA} ${OIDC_CLIENT_SECRET_STAGE}
          ${KUBE_OIDC_CACHE_DIR}' \
         < "$template" > "$outfile" || { umask "$old_umask"; return 1; }
     umask "$old_umask"

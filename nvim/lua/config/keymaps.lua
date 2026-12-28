@@ -1,0 +1,91 @@
+local function map(key, action, desc)
+  vim.keymap.set("n", key, action, { silent = true, desc = desc })
+end
+local function pick(name)
+  return function()
+    Snacks.picker[name]()
+  end
+end
+map("<leader><space>", pick("files"), "Find files")
+map("<leader>/", pick("grep"), "Search project")
+map("<leader>,", function()
+  Snacks.picker.buffers({ cwd = vim.fn.getcwd(), filter = { cwd = true } })
+end, "Switch buffer")
+map("<leader>fr", pick("recent"), "Recent files")
+map("<leader>sk", pick("keymaps"), "Search shortcuts")
+map("<leader>e", function()
+  Snacks.explorer()
+end, "Explorer")
+map("<leader>ft", function()
+  Snacks.terminal(nil, { cwd = vim.fn.getcwd() })
+end, "Shell")
+map("<leader>fG", function()
+  vim.cmd.view(vim.fn.fnameescape(vim.fn.stdpath("config") .. "/README.md"))
+end, "Open workflow guide")
+map("<leader>gs", pick("git_status"), "Git status")
+map("<leader>gd", pick("git_diff"), "Review Git changes")
+map("<leader>gg", function()
+  Snacks.lazygit({ cwd = vim.fn.getcwd() })
+end, "LazyGit")
+map("<leader>ghp", function()
+  require("gitsigns").preview_hunk_inline()
+end, "Preview hunk")
+for key, direction in pairs({ ["]h"] = "next", ["[h"] = "prev" }) do
+  map(key, function()
+    require("gitsigns").nav_hunk(direction)
+  end, direction .. " Git hunk")
+end
+map("<leader>bd", function()
+  Snacks.bufdelete()
+end, "Close buffer")
+map("<leader>-", "<C-w>s", "Split below")
+map("<leader>|", "<C-w>v", "Split right")
+for _, key in ipairs({ "h", "j", "k", "l" }) do
+  map("<C-" .. key .. ">", "<C-w>" .. key, "Move between windows")
+end
+map("<leader>qq", "<cmd>qa<cr>", "Quit all")
+map("<Esc>", "<cmd>nohlsearch<cr>", "Clear search")
+vim.keymap.set({ "n", "i", "x" }, "<C-s>", "<cmd>write<cr>", { desc = "Save" })
+map("gd", vim.lsp.buf.definition, "Definition")
+map("gr", pick("lsp_references"), "References")
+map("<leader>ss", pick("lsp_symbols"), "File symbols")
+map("<leader>sS", pick("lsp_workspace_symbols"), "Workspace symbols")
+map("<leader>cr", vim.lsp.buf.rename, "Rename symbol")
+map("<leader>ca", vim.lsp.buf.code_action, "Code action")
+map("<leader>cd", vim.diagnostic.open_float, "Line diagnostics")
+map("<leader>cv", "<cmd>VenvSelect<cr>", "Select Python environment")
+map("<leader>cm", "<cmd>Mason<cr>", "Language tools")
+map("<leader>cf", function()
+  require("conform").format()
+end, "Format file")
+map("<leader>uf", function()
+  vim.g.autoformat = not vim.g.autoformat
+  vim.notify("Format on save: " .. tostring(vim.g.autoformat))
+end, "Toggle format on save")
+
+map("<leader>tr", function()
+  require("neotest").run.run()
+end, "Nearest test")
+map("<leader>tt", function()
+  require("neotest").run.run(vim.fn.expand("%:p"))
+end, "Test file")
+map("<leader>ts", function()
+  require("neotest").summary.toggle()
+end, "Test tree")
+map("<leader>to", function()
+  require("neotest").output.open({ enter = true })
+end, "Test output")
+map("<leader>td", function()
+  require("neotest").run.run({ strategy = "dap" })
+end, "Debug test")
+for key, method in pairs({
+  b = "toggle_breakpoint",
+  c = "continue",
+  i = "step_into",
+  O = "step_over",
+  t = "terminate",
+}) do
+  map("<leader>d" .. key, function()
+    require("dap")[method]()
+  end, method:gsub("_", " "))
+end

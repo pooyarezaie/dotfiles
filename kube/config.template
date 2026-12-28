@@ -1,27 +1,35 @@
 apiVersion: v1
 clusters:
 - cluster:
-    certificate-authority-data: ${KUBE_CA_DATA_HWB}
-    server: ${KUBE_SERVER_HWB}
-  name: hwb
+    certificate-authority-data: ${KUBE_CA_DATA_BRS}
+    server: ${KUBE_SERVER_BRS}
+  name: brs
 - cluster:
     certificate-authority-data: ${KUBE_CA_DATA_NEDA}
     server: ${KUBE_SERVER_NEDA}
   name: neda-bare
+- cluster:
+    certificate-authority-data: ${KUBE_CA_DATA_STAGE}
+    server: ${KUBE_SERVER_STAGE}
+  name: stage
 contexts:
 - context:
-    cluster: hwb
-    user: pooya-hwb
-  name: hwb
+    cluster: brs
+    user: pooya-brs
+  name: brs
 - context:
     cluster: neda-bare
     user: pooya-neda
   name: neda
-current-context: hwb
+- context:
+    cluster: stage
+    user: pooya-stage
+  name: stage
+current-context: brs
 kind: Config
 preferences: {}
 users:
-- name: pooya-hwb
+- name: pooya-brs
   user:
     exec:
       apiVersion: client.authentication.k8s.io/v1beta1
@@ -29,8 +37,8 @@ users:
       - oidc-login
       - get-token
       - --oidc-issuer-url=${OIDC_ISSUER_URL}
-      - --oidc-client-id=${OIDC_CLIENT_ID_HWB}
-      - --oidc-client-secret=${OIDC_CLIENT_SECRET_HWB}
+      - --oidc-client-id=${OIDC_CLIENT_ID_BRS}
+      - --oidc-client-secret=${OIDC_CLIENT_SECRET_BRS}
       - --oidc-extra-scope=email
       - --oidc-extra-scope=uid
       - --oidc-extra-scope=user_type
@@ -50,6 +58,25 @@ users:
       - --oidc-issuer-url=${OIDC_ISSUER_URL}
       - --oidc-client-id=${OIDC_CLIENT_ID_NEDA}
       - --oidc-client-secret=${OIDC_CLIENT_SECRET_NEDA}
+      - --oidc-extra-scope=email
+      - --oidc-extra-scope=uid
+      - --oidc-extra-scope=user_type
+      - --oidc-extra-scope=profile
+      - --token-cache-dir=${KUBE_OIDC_CACHE_DIR}
+      command: kubectl
+      env: null
+      interactiveMode: Never
+      provideClusterInfo: false
+- name: pooya-stage
+  user:
+    exec:
+      apiVersion: client.authentication.k8s.io/v1beta1
+      args:
+      - oidc-login
+      - get-token
+      - --oidc-issuer-url=${OIDC_ISSUER_URL}
+      - --oidc-client-id=${OIDC_CLIENT_ID_STAGE}
+      - --oidc-client-secret=${OIDC_CLIENT_SECRET_STAGE}
       - --oidc-extra-scope=email
       - --oidc-extra-scope=uid
       - --oidc-extra-scope=user_type

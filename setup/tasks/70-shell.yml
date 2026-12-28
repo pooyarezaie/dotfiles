@@ -1,8 +1,19 @@
 ---
-# zsh environment: dotfile symlinks, Vim/Neovim + vim-plug, Oh My Zsh +
+# zsh environment: dotfile symlinks, Vim + vim-plug, standalone Neovim, Oh My Zsh +
 # honukai + autosuggestions, zsh login shell, nvm + Node LTS, pnpm.
-# Everything here touches $HOME and runs as the user (become: false) except
-# the login-shell change.
+# Packages and the login shell need root. Editor and shell configuration run as the user.
+
+- name: Neovim tools
+  ansible.builtin.apt:
+    name:
+      - build-essential
+      - fd-find
+      - fontconfig
+      - lazygit
+      - python3-venv
+      - tree-sitter-cli
+      - wl-clipboard
+      - xclip
 
 - name: Editor config and plugin manager directories
   become: false
@@ -11,9 +22,8 @@
     state: directory
     mode: "0755"
   loop:
-    - .config/nvim
+    - .local/share/fonts
     - .vim/autoload
-    - .local/share/nvim/site/autoload
 
 - name: Look at existing dotfiles
   become: false
@@ -23,7 +33,6 @@
   loop:
     - { dest: .zshrc, src: zsh/zshrc }
     - { dest: .vimrc, src: vim/vimrc }
-    - { dest: .config/nvim/init.vim, src: vim/vimrc }
   loop_control:
     label: "{{ item.dest }}"
   register: dotfile_stat
@@ -51,15 +60,12 @@
   loop_control:
     label: "{{ item.item.dest }}"
 
-- name: vim-plug for Vim and Neovim
+- name: vim-plug for Vim
   become: false
   ansible.builtin.get_url:
     url: https://raw.githubusercontent.com/junegunn/vim-plug/master/plug.vim
-    dest: "{{ home }}/{{ item }}"
+    dest: "{{ home }}/.vim/autoload/plug.vim"
     mode: "0644"
-  loop:
-    - .vim/autoload/plug.vim
-    - .local/share/nvim/site/autoload/plug.vim
 
 - name: Vim plugins
   become: false
@@ -82,25 +88,47 @@
   loop_control:
     label: "{{ item }}"
 
-- name: Neovim plugins
+- name: Install Nerd Font symbols without changing the terminal font
+  become: false
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/ryanoasis/nerd-fonts/adbd16ab7ca911eaca7ce3b0f2b7994207c7ecae/patched-fonts/NerdFontsSymbolsOnly/SymbolsNerdFontMono-Regular.ttf
+    checksum: sha256:fe471e538392f51910faab985fa8e192a39dd3426125edd15b71b3680df0e749
+    dest: "{{ home }}/.local/share/fonts/SymbolsNerdFontMono-Regular.ttf"
+    mode: "0644"
+
+- name: Ensure the user config directory exists
+  become: false
+  ansible.builtin.file:
+    path: "{{ home }}/.config"
+    state: directory
+
+- name: Inspect existing Neovim config
+  become: false
+  ansible.builtin.stat:
+    path: "{{ home }}/.config/nvim"
+    follow: false
+  register: nvim_config
+
+- name: Preserve the previous Neovim config before linking the custom editor
   become: false
   ansible.builtin.command:
     argv:
-      - nvim
-      - --headless
-      - -u
-      - "{{ home }}/.config/nvim/init.vim"
-      - -i
-      - NONE
-      - -c
-      - "PlugInstall --sync {{ item }}"
-      - -c
-      - qa!
-  args:
-    creates: "{{ home }}/.local/share/nvim/plugged/{{ item }}"
-  loop: "{{ vim_plugins }}"
-  loop_control:
-    label: "{{ item }}"
+      - mv
+      - -T
+      - --backup=numbered
+      - "{{ home }}/.config/nvim"
+      - "{{ home }}/.config/nvim.pre-dotfiles"
+  when:
+    - nvim_config.stat.exists
+    - nvim_config.stat.lnk_source | default('') != repo_root ~ '/nvim'
+
+- name: Link standalone Neovim config
+  become: false
+  ansible.builtin.file:
+    src: "{{ repo_root }}/nvim"
+    dest: "{{ home }}/.config/nvim"
+    state: link
+  when: not ansible_check_mode or not nvim_config.stat.exists or nvim_config.stat.islnk
 
 - name: Oh My Zsh installer (vendored)
   become: false
@@ -170,3 +198,16 @@
     . "$NVM_DIR/nvm.sh"
     npm install -g pnpm
   when: pnpm_check.rc != 0
+
+- name: Install Neovim plugins and language tools with the default Node environment
+  become: false
+  ansible.builtin.shell: |
+    export NVM_DIR="{{ home }}/.nvm"
+    . "$NVM_DIR/nvm.sh" &&
+    export PATH="{{ home }}/go/bin:/usr/local/go/bin:$PATH" &&
+    nvim --headless -i NONE "+Lazy! install" +qa &&
+    nvim --headless -i NONE "+DevInstall" +qa &&
+    touch "{{ user_scratch }}/nvim-standalone-installed"
+  args:
+    chdir: "{{ home }}"
+    creates: "{{ user_scratch }}/nvim-standalone-installed"

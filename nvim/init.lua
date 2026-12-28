@@ -1,0 +1,5 @@
+require("config.options")
+require("config.lazy")
+require("config.languages")
+require("config.keymaps")
+require("config.agents")
